@@ -1,14 +1,15 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-2';
+export const VERSION = 'cook-3';
 
 // 재고·내 주방을 AI가 읽기 쉬운 글로 만든다.
 export function context({ inventory, kitchen, today }) {
   const days = (d) => (d ? Math.round((new Date(d) - new Date(today)) / 86400000) : null);
   const lines = inventory.map((x) => {
-    const d = days(x.expiry);
+    const d = x.storage === 'freezer' ? null : days(x.expiry);
+    const frozen = x.storage === 'freezer' ? `, 냉동 보관 중${x.frozenAt ? ` (${x.frozenAt}부터)` : ''} — 기한 걱정 없음, 쓰려면 해동 필요` : '';
     return `- ${x.name}${x.quantity ? ` ${x.quantity}` : ''}${x.left && x.left !== 'full' ? ` (${x.left === 'half' ? '반 남음' : '조금 남음'})` : ''}`
-      + ` [${x.kind === 'dish' ? '반찬' : x.kind === 'seasoning' ? '양념' : '재료'}, ${x.storage}${d != null ? `, ${d < 0 ? `기한 ${-d}일 지남` : `기한 ${d}일 남음`}` : ''}]`;
+      + ` [${x.kind === 'dish' ? '반찬' : x.kind === 'seasoning' ? '양념' : '재료'}, ${x.storage}${d != null ? `, ${d < 0 ? `기한 ${-d}일 지남` : `기한 ${d}일 남음`}` : ''}${frozen}]`;
   });
   return `오늘: ${today}
 인분: ${kitchen.servings}인분
@@ -26,8 +27,9 @@ Rules:
 - Never use foods the person does not eat.
 - Prefer ingredients whose expiry is closest (or already passed but likely still fine), and side dishes (반찬) that should be eaten soon.
 - Use the person's real cookware (brand, size) and adjust heat and time to it (e.g. cast iron pots: preheat, use residual heat).
-- Water and ice are always available: never list them as missing. Cooked rice (밥) counts as available when rice (쌀) or rice is in the inventory. Mark other things not in the inventory as "have": false / missing.
-- If an ingredient's expiry has already passed, you may still suggest it, but add a tip telling the person to check smell, color and texture first, cook it thoroughly (강불로 속까지 익히기), and throw it away if anything seems off.
+- Water and ice are always available: never list them as missing. Cooked rice (밥) and raw rice (쌀) are different: if 밥 itself is not in the inventory, list 밥 as missing (have:false) even when 쌀 is there; you may say in tips that it can be cooked from 쌀. Mark other things not in the inventory as "have": false / missing.
+- Frozen items (냉동 보관 중) are not expired whatever date they were bought with; include a thawing step (e.g. 냉장 해동) when using them.
+- If an ingredient's expiry has already passed (not frozen), you may still suggest it, but add a tip telling the person to check smell, color and texture first, cook it thoroughly (강불로 속까지 익히기), and throw it away if anything seems off.
 - Follow the person's recipe rules exactly. Always: the requested number of servings; solids in g, liquids in ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
 - Write everything in the response language. Return JSON only.`;
 
