@@ -1,6 +1,6 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-8';
+export const VERSION = 'cook-9';
 
 // 한 번에 추천하는 요리 수 (D48에서 2개 → D51에서 6개)
 export const COUNT = 6;
@@ -49,16 +49,17 @@ export function recommend({ ctx, want, type, soonFirst, avoid = [], relaxed = fa
 - 분류를 고루: 한식(분식 포함)은 많아야 ${Math.ceil(COUNT / 2)}가지, 나머지는 중식·일식·이탈리안·양식·동남아 등 서로 다른 분류에서. 가진 재료로 할 수 있는 다른 나라 요리를 꼭 찾아볼 것.
 - 대부분 한 끼가 되는 메인 요리로. 샐러드·밑반찬은 많아야 1가지.
 - 이름은 "주재료 + 잘 알려진 요리" 정도까지 좋음 (좋은 예: 쑥갓 느타리버섯 된장찌개, 꼬막무침 비빔쫄면, 오징어 양배추 볶음, 시금치나물 계란말이). 이미 만든 반찬·제품을 다른 요리로 바꾸거나 어색하게 섞은 요리는 금지 (나쁜 예: 제주흑돼지 팽이버섯 볶음, 치킨카레 우동풍 당면 볶음, 오징어볶음 양배추 덮밥).
-- 가진 재료가 주재료가 되는 요리를 고르고, 없는 재료가 한두 개 있어도 괜찮음.${avoid.length ? `\n- 방금 보여 준 요리는 빼기: ${avoid.join(', ')}` : ''}
+- 가진 재료가 주재료가 되는 요리를 고르기. 정통 재료가 몇 개 없어도 가진 것으로 대체하거나 빼도 맛이 크게 안 변하면, 지어낸 요리보다 그 유명한 요리를 추천할 것 (예: 두반장이 없으면 고추장+된장으로 마파두부, 파르메산이 없으면 빼고 토마토 파스타).
+- 대체할 재료는 swaps에 "없는 재료 → 가진 재료"로, 빼도 되는 재료는 optional에 적고, missing에는 꼭 사야 하는 것만 남길 것.${avoid.length ? `\n- 방금 보여 준 요리는 빼기: ${avoid.join(', ')}` : ''}
 - 반드시 ${COUNT}가지를 채울 것. 딱 맞는 요리가 없으면 없는 재료가 더 있어도 되니 가진 재료를 하나라도 쓰는 흔한 요리를 고르기. 빈 목록은 안 됨.${relaxed ? '\n- (다시 묻는 중) 조건을 느슨하게: 종류·기한 조건을 무시해도 되니 꼭 요리 이름을 주세요.' : ''}
 - cuisine: 식당 예약 앱처럼 알기 쉬운 분류를 ${CUISINES.join(", ")} 중에서. 딱 맞지 않으면 가장 가까운 것, 필요하면 둘까지 "한식·분식"처럼. "퓨전"은 쓰지 말 것.
-JSON: {"dishes":[{"name":string,"cuisine":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string] (재료 이름만 짧게, 설명·괄호 없이),"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
+JSON: {"dishes":[{"name":string,"cuisine":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string] (꼭 사야 하는 재료 이름만 짧게, 설명·괄호 없이),"swaps":[string] (예: "두반장 → 고추장+된장"),"optional":[string] (빼도 되는 재료),"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
 }
 
 export function recipe({ ctx, dish }) {
   return `${ctx}
 
-"${dish.name}" 레시피를 써 주세요.${dish.why ? ` (추천 이유: ${dish.why})` : ''}
+"${dish.name}" 레시피를 써 주세요.${dish.why ? ` (추천 이유: ${dish.why})` : ''}${(dish.swaps || []).length ? ` 대체: ${dish.swaps.join(', ')}.` : ''}${(dish.optional || []).length ? ` 빼도 됨: ${dish.optional.join(', ')}.` : ''} 대체·생략한 재료는 재료 목록에서 가진 것으로 바꿔 적고, substitutes에 무엇을 무엇으로 바꿨는지 적어 주세요.
 JSON: {"title":string,"servings":number,"minutes":number,"tools":[string] (쓸 조리 도구, 가진 것 중에서),"ingredients":[{"name":string,"amount":string,"have":boolean}],"steps":[string] (각 단계에 재료 양 괄호, 불 세기),"tips":[string],"substitutes":[string] (없는 재료 대신 쓸 것)}`;
 }
 

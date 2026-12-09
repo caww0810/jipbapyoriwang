@@ -66,6 +66,10 @@ export async function render() {
   const realMissing = (list) => [...new Set((Array.isArray(list) ? list : [])
     .map((m) => String(m || '').replace(/\s*[(（][^)）]*[)）]/g, '').trim()).filter((m) => m && !alwaysHave(m)))]
     .map((m) => (hasRice && isRice(m) ? `${m} ${t('cook.cookRice')}` : m));
+  // 대체·생략 가능한 재료 (D55): "두반장 → 고추장+된장", 빼도 됨: "파르메산 치즈"
+  const listOf = (v) => (Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean);
+  const swapsOf = (d) => listOf(d.swaps);
+  const optionalOf = (d) => listOf(d.optional);
   // ③ 기한이 지난 재료를 쓰는 요리에는 안전 안내 (D46). 냉동 보관 중인 것은 빼고 (D47)
   const expired = inventory.filter((x) => itemDays(x) != null && itemDays(x) < 0);
   const expiredIn = (names) => expired.filter((x) => (names || []).some((n) => {
@@ -176,7 +180,9 @@ export async function render() {
         h('strong', { class: 't dish-name' }, d.name),
         miss.length
           ? h('span', { class: 'w dish-missing' }, t('cook.missShort', { n: miss.length, list: miss.slice(0, 2).join(', ') }))
-          : h('span', { class: 'w dish-ok' }, t('cook.allHave')),
+          : swapsOf(d).length || optionalOf(d).length ? null : h('span', { class: 'w dish-ok' }, t('cook.allHave')),
+        swapsOf(d).length ? h('span', { class: 'w swap' }, t('cook.swapShort', { list: swapsOf(d).slice(0, 2).join(', ') })) : null,
+        optionalOf(d).length ? h('span', { class: 'w swap' }, t('cook.optionalShort', { list: optionalOf(d).slice(0, 2).join(', ') })) : null,
         past.length ? h('span', { class: 'w past' }, t('cook.pastShort')) : null,
         h('span', { class: 's' }, [d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · '),
           state.recipes[d.name] ? h('span', { class: 'dish-ready' }, ' · ', t('cook.readyShort')) : null));

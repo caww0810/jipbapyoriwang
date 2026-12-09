@@ -54,6 +54,8 @@ export default {
     ready: '✓ 레시피 받아 둠 · 바로 열려요',
     readyShort: '✓ 레시피 있음',
     missShort: '없음 {n}: {list}',
+    swapShort: '대체: {list}',
+    optionalShort: '빼도 됨: {list}',
     pastShort: '⚠️ 기한 지난 재료',
     againHint: '다른 요리를 원하실 때만 AI에게 다시 물어봐요. 위 요리는 다시 눌러도 AI를 쓰지 않아요.',
     noDishes: 'AI가 요리 이름을 주지 않았어요. 아래 버튼으로 한 번 더 물어봐 주세요. 계속 이러면 "자세히"를 찍어 보내 주세요.',

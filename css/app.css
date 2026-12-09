@@ -391,3 +391,4 @@ label.review-row { cursor: pointer; }
 .row-chev { color: #C9B8A6; line-height: 0; }
 details.tips { margin: 16px 6px; }
 details.tips summary { color: var(--muted); font-weight: 700; font-size: .9rem; cursor: pointer; }
+.tile .w.swap { color: #3A6EA5; }
