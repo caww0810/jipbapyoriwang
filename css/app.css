@@ -308,3 +308,5 @@ label.review-row { cursor: pointer; }
 .past-warn { background: #fff1e6; border: 1px solid #f5c79e; color: #8a3b00; border-radius: 10px; padding: 8px 10px; margin: 8px 0 2px; font-size: 0.9rem; line-height: 1.45; }
 .ing-list li small.past { background: #ffd9d9; color: #a11; }
 .dish-ready { color: #2e7d4f; font-size: 0.85rem; display: block; margin-top: 4px; }
+.dish-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cuisine { flex: none; background: #fdebd9; color: #b35c00; border: 1px solid #f3c99f; border-radius: 999px; padding: 2px 10px; font-size: 0.82rem; font-weight: 600; }

@@ -135,6 +135,14 @@ export async function render() {
       .filter((d) => d.name);
   };
 
+  // 음식 분류 배지 (D50): 목록에 있는 말만 둘까지. 퓨전 같은 모호한 말은 버린다
+  const cuisineOf = (d) => {
+    const raw = String(d.cuisine || d.category || '').split(/[·,/|\s]+/).map((x) => x.trim()).filter(Boolean);
+    const ok = raw.filter((x) => prompt.CUISINES.includes(x));
+    if (!ok.length && prompt.CUISINES.includes(String(d.type || '').trim())) ok.push(String(d.type).trim());
+    return [...new Set(ok)].slice(0, 2).join('·');
+  };
+
   // "다른 요리 추천 받기"는 방금 보여 준 요리를 빼고 고르게 한다.
   // 목록이 비면 한 번 더, 이번엔 조건을 풀고 묻는다 (D49)
   const recommend = (relaxed = false) => ask(t(relaxed ? 'cook.thinkingAgain' : 'cook.thinkingDishes'),
@@ -154,8 +162,10 @@ export async function render() {
   const drawDishes = (dishes) => { window.scrollTo(0, 0); fill(root,
     h('p', { class: 'intro' }, dishes.length ? t('cook.dishesIntro', { n: dishes.length }) : t('cook.noDishes')),
     h('div', { class: 'dish-list' }, dishes.map((d) => h('button', { class: 'card dish', onclick: () => openRecipe(d) },
-      h('strong', { class: 'dish-name' }, d.name),
-      h('small', { class: 'dish-meta' }, [d.type, d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · ')),
+      h('div', { class: 'dish-head' },
+        h('strong', { class: 'dish-name' }, d.name),
+        cuisineOf(d) ? h('span', { class: 'cuisine' }, cuisineOf(d)) : null),
+      h('small', { class: 'dish-meta' }, [cuisineOf(d).split('·').includes(d.type) ? null : d.type, d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · ')),
       d.why ? h('p', { class: 'dish-why' }, d.why) : null,
       (d.uses || []).length ? h('p', { class: 'dish-uses' }, t('cook.uses', { list: d.uses.join(', ') })) : null,
       realMissing(d.missing).length ? h('p', { class: 'dish-missing' }, t('cook.missing', { list: realMissing(d.missing).join(', ') })) : h('p', { class: 'dish-ok' }, t('cook.allHave')),
