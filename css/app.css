@@ -166,3 +166,35 @@ textarea.input { resize: vertical; line-height: 1.5; }
 .advanced[open] summary { margin-bottom: 8px; }
 .big-row .big-btn { flex-direction: column; justify-content: center; text-align: center; gap: 4px; }
 .big-row .big-btn-text { align-items: center; }
+
+/* 재료 확인 목록 */
+.pad { padding: 0 6px; }
+.review-list { display: flex; flex-direction: column; gap: 12px; }
+.review-item { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+.review-item.low { border-color: #E8B04A; background: #FFFBF0; }
+.review-top { display: flex; align-items: center; gap: 10px; }
+.review-top input[type=checkbox] { width: 26px; height: 26px; accent-color: var(--accent); flex: none; }
+.review-top .input { font-weight: 700; }
+.review-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.review-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); }
+.review-grid .span2 { grid-column: span 2; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.tag { font-size: 0.8rem; padding: 3px 10px; border-radius: 999px; background: #F3E6D8; color: var(--muted); }
+.review-item.low .tag:last-child { background: #FBE3B0; color: #8A5A00; }
+
+/* 재고 목록 */
+.filters { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; }
+.filter { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; min-height: 40px; white-space: nowrap; }
+.filter.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
+.inv-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-item { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 12px; padding: 12px; }
+.inv-item.soon { border-left-color: #E8A33A; }
+.inv-item.past { border-left-color: var(--error); background: #FFF4F2; }
+.inv-main { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.inv-main strong { font-size: 1.05rem; }
+.inv-main small { color: var(--muted); }
+.inv-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.dday { font-weight: 700; font-size: 0.95rem; color: var(--muted); }
+.dday.soon { color: #C27500; }
+.dday.past { color: var(--error); }
+.btn.small { min-height: 36px; padding: 0 12px; font-size: 0.9rem; }

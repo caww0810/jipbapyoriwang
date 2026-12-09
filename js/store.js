@@ -50,3 +50,20 @@ export async function requestPersistence() {
   } catch (_) { /* 지원하지 않으면 그냥 넘어간다 */ }
   return false;
 }
+
+// 목록 표(재고·촬영 기록 등) 읽기·쓰기
+export function getAll(storeName) {
+  return run(storeName, 'readonly', (s) => s.getAll()).then((list) => list || []);
+}
+
+export function put(storeName, item) {
+  return run(storeName, 'readwrite', (s) => s.put(item));
+}
+
+export function remove(storeName, id) {
+  return run(storeName, 'readwrite', (s) => s.delete(id));
+}
+
+export function newId() {
+  return (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}

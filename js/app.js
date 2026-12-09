@@ -6,10 +6,12 @@ import { DEFAULT_SETTINGS } from './defaults.js';
 import * as placeholder from './views/placeholder.js';
 import * as kitchen from './views/kitchen.js';
 import * as settings from './views/settings.js';
+import * as fridge from './views/fridge.js';
+import * as inventory from './views/inventory.js';
 
 const TABS = [
-  { id: 'fridge', icon: '🧊', view: () => placeholder.render('fridge') },
-  { id: 'inventory', icon: '📋', view: () => placeholder.render('inventory') },
+  { id: 'fridge', icon: '🧊', view: () => fridge.render() },
+  { id: 'inventory', icon: '📋', view: () => inventory.render() },
   { id: 'cook', icon: '🍳', view: () => placeholder.render('cook') },
   { id: 'kitchen', icon: '🧂', view: () => kitchen.render() },
   { id: 'settings', icon: '⚙️', view: () => settings.render({ rerender: show }) }

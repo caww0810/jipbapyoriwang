@@ -27,3 +27,9 @@ export function toast(message) {
 export function section(title, ...children) {
   return h('section', { class: 'card' }, h('h2', {}, title), ...children);
 }
+
+// replaceChildren은 null을 "null" 글자로 보여 주므로, 빈 칸을 걸러 내고 채운다.
+export function fill(el, ...children) {
+  el.replaceChildren(...children.flat().filter((c) => c != null && c !== false));
+  return el;
+}
