@@ -5,7 +5,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export class GeminiError extends Error {
   constructor(kind, message) {
     super(message);
-    this.kind = kind; // 'nokey' | 'badkey' | 'offline' | 'other'
+    this.kind = kind; // 'nokey' | 'badkey' | 'offline' | 'busy'(Google 쪽 붐빔) | 'quota'(사용 한도) | 'toobig' | 'other'
   }
 }
 
@@ -24,7 +24,11 @@ async function call(path, key, options = {}) {
   if (!res.ok) {
     const msg = body?.error?.message || `HTTP ${res.status}`;
     const bad = res.status === 400 && /api key/i.test(msg) || res.status === 401 || res.status === 403;
-    throw new GeminiError(bad ? 'badkey' : 'other', msg);
+    const kind = bad ? 'badkey'
+      : res.status === 429 ? 'quota'
+      : res.status >= 500 ? 'busy' // 503 "high demand / spikes in demand": Google 서버가 붐빔
+      : 'other';
+    throw new GeminiError(kind, msg);
   }
   return body;
 }
@@ -48,6 +52,16 @@ export async function listModels(key) {
 // 동영상·사진 인식에 쓸 모델을 자동으로 고른다.
 // 원칙: 'flash' 계열(빠르고 무료 등급 있음) 중 미리보기·특수용(음성, 이미지 생성 등)이 아닌 것, 그중 번호가 가장 높은 것.
 // 모델 이름은 Google이 자주 바꾸므로 코드에 고정하지 않는다.
+export function rankModels(models) {
+  const special = /(image|tts|audio|live|thinking|embedding|aqa|robotics|computer)/i;
+  const version = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+  const score = (id) => (/(preview|exp)/i.test(id) ? 2 : 0) + (/lite/i.test(id) ? 1 : 0);
+  return models
+    .filter((m) => /flash/i.test(m.id) && !special.test(m.id))
+    .sort((a, b) => score(a.id) - score(b.id) || version(b.id) - version(a.id) || a.id.length - b.id.length)
+    .map((m) => m.id);
+}
+
 export function pickDefaultModel(models) {
   const special = /(preview|exp|lite|image|tts|audio|live|thinking|embedding|aqa|robotics|computer)/i;
   const version = (id) => parseFloat((id.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');

@@ -1,10 +1,10 @@
 // 내 주방: 영상·사진·글로 한 번에 등록 (AI가 알아보고, 확인 후 추가). 등록된 항목은 × 로 뺄 수 있다.
-import { h, section, toast } from '../ui.js';
+import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_KITCHEN } from '../defaults.js';
 import { captureBox } from './capture.js';
-import { analyze } from '../ai/index.js';
+import { analyze, cleanList } from '../ai/index.js';
 import * as prompt from '../prompts/kitchen.js';
 
 const GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
@@ -16,7 +16,7 @@ export async function render() {
 
   // ① 기본 화면
   const drawMain = () => {
-    root.replaceChildren(
+    fill(root, 
       captureBox({ title: t('kitchen.captureTitle'), hint: t('kitchen.captureHint'), onSubmit: run }),
       h('p', { class: 'intro' }, t('kitchen.intro')),
       ...GROUPS.map(listSection),
@@ -64,12 +64,13 @@ export async function render() {
   // ② AI가 보는 중
   const run = async ({ files, text }) => {
     const isVideo = files.some((f) => f.type.startsWith('video/'));
-    root.replaceChildren(h('div', { class: 'working' },
-      h('div', { class: 'spinner', 'aria-hidden': 'true' }),
-      h('p', {}, t(isVideo ? 'kitchen.workingVideo' : 'kitchen.working'))
-    ));
+    const msg = h('p', {}, t(isVideo ? 'kitchen.workingVideo' : 'kitchen.working'));
+    fill(root, h('div', { class: 'working' }, h('div', { class: 'spinner', 'aria-hidden': 'true' }), msg));
     try {
-      const result = await analyze({ system: prompt.SYSTEM, instruction: prompt.INSTRUCTION, files, text });
+      const result = await analyze({
+        system: prompt.SYSTEM, instruction: prompt.INSTRUCTION, files, text,
+        onStatus: () => { msg.textContent = t('ai.retrying'); }
+      });
       drawReview(result);
     } catch (e) {
       drawError(e);
@@ -77,8 +78,8 @@ export async function render() {
   };
 
   const drawError = (e) => {
-    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig' };
-    root.replaceChildren(h('div', { class: 'working' },
+    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota' };
+    fill(root, h('div', { class: 'working' },
       h('p', { class: 'status error' }, map[e.kind] ? t(map[e.kind]) : t('ai.fail', { message: e.message })),
       e.kind === 'nokey' || e.kind === 'badkey'
         ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
@@ -91,7 +92,7 @@ export async function render() {
   const drawReview = (result) => {
     const picks = [];
     const groups = GROUPS.map((key) => {
-      const found = [...new Set((result[key] || []).map((x) => String(x).trim()).filter(Boolean))];
+      const found = cleanList(result[key]);
       const fresh = found.filter((x) => !kitchen[key].includes(x));
       if (!fresh.length) return null;
       return section(t(`kitchen.${key}`), h('div', { class: 'checklist' }, fresh.map((name) => {
@@ -100,12 +101,17 @@ export async function render() {
         return h('label', { class: 'check' }, box, h('span', {}, name));
       })));
     }).filter(Boolean);
-    const unsure = (result.unsure || []).filter(Boolean);
+    const unsure = cleanList(result.unsure);
+    const foods = cleanList(result.foods);
 
-    root.replaceChildren(
+    fill(root, 
       h('p', { class: 'intro' }, picks.length ? t('kitchen.reviewIntro', { count: picks.length }) : t('kitchen.reviewNone')),
       ...groups,
       unsure.length ? section(t('kitchen.unsure'), h('p', { class: 'hint' }, unsure.join(', '))) : null,
+      foods.length ? section(t('kitchen.foodsTitle'),
+        h('p', { class: 'hint' }, t('kitchen.foodsHint')),
+        h('p', {}, foods.join(', ')),
+        h('a', { class: 'btn wide link-btn', href: '#fridge' }, t('kitchen.goFridge'))) : null,
       picks.length ? h('button', {
         class: 'btn primary wide',
         onclick: async () => {

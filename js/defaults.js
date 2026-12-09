@@ -26,5 +26,6 @@ export const DEFAULT_SETTINGS = {
   language: 'ko',
   engine: 'gemini',
   geminiKey: '',
-  geminiModel: ''
+  geminiModel: '',
+  geminiFallbacks: [] // 붐빌 때 넘어갈 다른 AI 버전 (키 확인 때 자동으로 채움)
 };

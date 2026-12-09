@@ -22,6 +22,51 @@ export default {
     inventory: '가진 재료와 반찬을 소비기한이 가까운 순서로 보여 줍니다.',
     cook: '소비기한이 임박한 재료를 먼저 쓰는 요리를 종류별로 추천합니다.'
   },
+  fridge: {
+    captureTitle: '재료 넣기',
+    captureHint: '냉장고·냉동실을 칸마다 천천히 비추면서 "두부 한 모, 12일까지"처럼 이름과 양, 소비기한을 말해 주세요. 장 본 영수증이나 받아온 반찬은 사진이나 글로 넣어도 됩니다.',
+    tips: '잘 알아보게 하는 법: ① 한 칸에 5초 이상 천천히 ② 냉동실 봉지는 꼭 말로 이름을 ③ 한 번에 한 칸(냉장실, 냉동실 따로) ④ 30~60초.',
+    working: 'AI가 재료를 찾고 있어요…',
+    workingVideo: 'AI가 영상을 보고 듣는 중이에요. 30초~1분쯤 걸려요.',
+    reviewIntro: '찾은 재료 {count}개예요. 틀린 것은 고치고, 아닌 것은 체크를 푸세요. 소비기한이 "추정"인 것은 날짜를 한 번 봐 주세요.',
+    reviewNone: '재료를 찾지 못했어요. 빠진 것을 직접 더하거나 다시 찍어 주세요.',
+    include: '넣기',
+    name: '이름',
+    quantity: '양',
+    storage: '보관',
+    expiry: '소비기한',
+    dish: '반찬',
+    received: '받은 것 {giver}',
+    bought: '산 것',
+    unsure: '확실하지 않음',
+    addMissing: '+ 빠진 것 더하기',
+    save: '체크한 것 재고에 저장',
+    cancel: '저장하지 않고 돌아가기',
+    back: '돌아가기',
+    saved: '{count}개를 재고에 저장했어요'
+  },
+  storage: {
+    all: '전체',
+    fridge: '냉장',
+    freezer: '냉동',
+    room: '실온'
+  },
+  expirySource: {
+    said: '말함',
+    label: '라벨',
+    estimated: '추정',
+    manual: '직접'
+  },
+  inventory: {
+    empty: '아직 재고가 없어요. 냉장고 탭에서 재료를 넣어 주세요.',
+    goAdd: '재료 넣으러 가기',
+    noDate: '기한 없음',
+    past: '{n}일 지남',
+    today: '오늘까지',
+    dday: 'D-{n}',
+    used: '다 씀',
+    removed: '{name} 뺐어요'
+  },
   capture: {
     video: '영상 찍기',
     videoSub: '비추면서 말로 설명',
@@ -38,6 +83,9 @@ export default {
     offline: '인터넷 연결을 확인해 주세요.',
     tooBig: '영상이 너무 커서 보내지 못했어요. 30~60초 정도로 짧게 다시 찍어 주세요.',
     fail: 'AI가 답하지 못했어요. 잠시 뒤 다시 해 주세요. ({message})',
+    busy: 'Google AI가 지금 붐벼요 (사용자가 몰리는 시간). 몇 번 다시 해 봤지만 안 됐어요. 5~10분 뒤 다시 해 주세요.',
+    quota: '오늘(또는 1분 동안) 쓸 수 있는 무료 사용량을 다 썼어요. 잠시 뒤나 내일 다시 해 주세요.',
+    retrying: 'Google AI가 붐벼서 다시 시도하는 중이에요… 조금만 기다려 주세요.',
     goSettings: '설정으로 가기'
   },
   kitchen: {
@@ -65,7 +113,10 @@ export default {
     unsure: '확실하지 않은 것 (추가하지 않음)',
     addSelected: '체크한 것 추가하기',
     added: '{count}개 추가했어요',
-    back: '돌아가기'
+    back: '돌아가기',
+    foodsTitle: '냉장고 재료로 보이는 것',
+    foodsHint: '내 주방에는 도구와 양념만 들어갑니다. 냉장고·냉동실 재료는 냉장고 탭에서 넣어 주세요.',
+    goFridge: '냉장고 탭으로 가기'
   },
   settings: {
     language: '언어',

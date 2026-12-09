@@ -4,7 +4,7 @@ import { t, LANGUAGES, languageName, setLanguage } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
-import { listModels, pickDefaultModel } from '../ai/gemini.js';
+import { listModels, pickDefaultModel, rankModels } from '../ai/gemini.js';
 
 export async function render({ rerender }) {
   const s = await getSetting('app', DEFAULT_SETTINGS);
@@ -45,6 +45,7 @@ export async function render({ rerender }) {
     try {
       models = await listModels(s.geminiKey);
       if (!models.some((m) => m.id === s.geminiModel)) s.geminiModel = pickDefaultModel(models);
+      s.geminiFallbacks = rankModels(models).filter((id) => id !== s.geminiModel).slice(0, 4);
       await save(); fillModels();
       status.className = 'status ok';
       status.textContent = t('settings.keyReady');
