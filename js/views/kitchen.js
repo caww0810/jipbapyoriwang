@@ -18,6 +18,7 @@ export async function render() {
       h('a', { class: 'btn primary wide link-btn', href: '#fridge' }, t('kitchen.goAdd')),
       h('p', { class: 'intro' }, t('kitchen.intro')),
       h('p', { class: 'hint pad' }, t('kitchen.pantryMoved')),
+      h('p', { class: 'hint pad' }, t('kitchen.tapToEdit')),
       ...GROUPS.map(listSection),
       section(t('kitchen.servings'),
         h('div', { class: 'stepper' },
@@ -49,10 +50,27 @@ export async function render() {
     save(); drawMain();
   };
 
+  // 이름을 누르면 그 자리에서 고친다 (브랜드·모델·크기 더하기 등, D43)
+  let editing = null; // { key, item }
+  const chipEditor = (key, item) => {
+    const input = h('input', { class: 'input chip-input', value: item, placeholder: t('fridge.gearNamePh') });
+    const done = async () => {
+      const v = input.value.trim();
+      editing = null;
+      if (v && v !== item && !kitchen[key].includes(v)) { kitchen[key] = kitchen[key].map((x) => (x === item ? v : x)); await save(); }
+      drawMain();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+    setTimeout(() => input.focus(), 0);
+    return h('div', { class: 'chip-edit' }, input,
+      h('button', { class: 'btn small primary', onclick: done }, t('fridge.done')),
+      h('button', { class: 'btn small ghost', onclick: () => { editing = null; drawMain(); } }, t('capture.cancel')));
+  };
+
   const listSection = (key) => section(`${t(`kitchen.${key}`)} (${kitchen[key].length})`,
     kitchen[key].length
-      ? h('div', { class: 'chips' }, kitchen[key].map((item) => h('span', { class: 'chip' },
-          item,
+      ? h('div', { class: 'chips' }, kitchen[key].map((item) => editing && editing.key === key && editing.item === item ? chipEditor(key, item) : h('span', { class: 'chip' },
+          h('span', { class: 'chip-label', onclick: () => { editing = { key, item }; drawMain(); } }, item),
           h('button', {
             class: 'chip-x', 'aria-label': t('kitchen.remove', { item }),
             onclick: () => { kitchen[key] = kitchen[key].filter((x) => x !== item); save(t('kitchen.removed')); drawMain(); }

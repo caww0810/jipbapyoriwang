@@ -257,15 +257,35 @@ export async function render() {
     };
     items.forEach((x) => addRow(x));
 
-    const gearChecks = gear.map((g) => ({ ...g, box: h('input', { type: 'checkbox', checked: true, onchange: updateCount }) }));
+    // 도구·식기 줄도 저장 전에 고칠 수 있게: 이름(브랜드·모델·크기·색)과 어디에 넣을지 (D43)
+    const gearRow = (g) => {
+      const box = h('input', { type: 'checkbox', checked: true, 'aria-label': t('fridge.include'), onchange: () => { row.classList.toggle('off', !box.checked); updateCount(); } });
+      const name = h('input', { class: 'input', value: g.name, placeholder: t('fridge.gearNamePh') });
+      const group = h('select', { class: 'input' }, KITCHEN_GROUPS.map((k) => h('option', { value: k, selected: k === g.key }, t(`kitchen.${k}`))));
+      const title = h('strong', {});
+      const sub = h('small', {});
+      const refresh = () => { title.textContent = name.value || t('fridge.name'); sub.textContent = t(`kitchen.${group.value}`); };
+      name.addEventListener('input', refresh); group.addEventListener('change', refresh);
+      const editor = h('div', { class: 'row-editor', hidden: true },
+        h('label', { class: 'span2' }, h('span', {}, t('fridge.gearName')), name),
+        h('label', { class: 'span2' }, h('span', {}, t('fridge.gearGroup')), group),
+        h('p', { class: 'hint span2' }, t('fridge.gearNameHint'))
+      );
+      const toggle = () => { editor.hidden = !editor.hidden; editBtn.textContent = editor.hidden ? t('fridge.edit') : t('fridge.done'); };
+      const editBtn = h('button', { class: 'btn small ghost', onclick: toggle }, t('fridge.edit'));
+      const row = h('div', { class: 'review-row' },
+        h('div', { class: 'review-line' }, box, h('div', { class: 'review-text', onclick: toggle }, title, sub), editBtn),
+        editor);
+      refresh();
+      return { g, box, name, group, row };
+    };
+    const gearChecks = gear.map(gearRow);
     gearRef = gearChecks;
     updateCount();
     const gearSection = gearChecks.length ? h('div', {},
       h('h2', { class: 'list-title' }, t('fridge.gearTitle', { count: gearChecks.length })),
       h('p', { class: 'hint pad' }, t('fridge.gearHint')),
-      h('div', { class: 'review-list' }, gearChecks.map((g) => h('label', { class: 'review-row review-line' },
-        g.box,
-        h('div', { class: 'review-text' }, h('strong', {}, g.name), h('small', {}, t(`kitchen.${g.key}`))))))
+      h('div', { class: 'review-list' }, gearChecks.map((x) => x.row))
     ) : null;
 
     fill(root, 
@@ -324,7 +344,9 @@ export async function render() {
     const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
     let gearCount = 0;
     for (const g of gearChecks) {
-      if (g.box.checked && !kitchen[g.key].includes(g.name)) { kitchen[g.key].push(g.name); gearCount++; }
+      const name = g.name.value.trim();
+      const key = g.group.value;
+      if (g.box.checked && name && !kitchen[key].includes(name)) { kitchen[key].push(name); gearCount++; }
     }
     if (gearCount) await setSetting('kitchen', kitchen);
     await clearPending();
