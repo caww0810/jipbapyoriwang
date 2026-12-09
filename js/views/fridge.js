@@ -5,7 +5,7 @@ import { captureBox } from './capture.js';
 import { workingPanel } from './working.js';
 import { analyze, cleanList } from '../ai/index.js';
 import { getAll, put, newId, getSetting, setSetting } from '../store.js';
-import { DEFAULT_SETTINGS, DEFAULT_KITCHEN } from '../defaults.js';
+import { DEFAULT_KITCHEN } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
@@ -17,20 +17,54 @@ const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).tr
 export async function render() {
   const root = h('div', {});
 
-  const drawMain = () => fill(root, 
-    captureBox({ title: t('fridge.captureTitle'), hint: t('fridge.captureHint'), onSubmit: run }),
-    h('p', { class: 'hint pad' }, t('fridge.tips'))
-  );
+  // 보내던 것 이어 하기 (D33): 아이폰은 앱을 나가면 보내던 요청을 끊거나 앱을 다시 시작한다.
+  // 그래서 보내기 전에 사진·영상·글을 기기에 잠시 보관해 두고, 결과를 저장하거나 지우면 없앤다.
+  const savePending = (files, text) => setSetting('pending', {
+    at: Date.now(), text, files: files.map((f) => ({ blob: f, name: f.name || 'file', type: f.type }))
+  }).catch(() => {});
+  const clearPending = () => setSetting('pending', null).catch(() => {});
+  const loadPending = async () => {
+    try { const p = await getSetting('pending', null); return p && p.at ? p : null; } catch (_) { return null; }
+  };
+  const pendingFiles = (p) => (p.files || []).map((f) => new File([f.blob], f.name, { type: f.type }));
+
+  const resumeCard = (p) => {
+    const n = (p.files || []).length;
+    const what = p.files?.some((f) => f.type.startsWith('video/')) ? t('fridge.pendingVideo')
+      : p.files?.some((f) => f.type.startsWith('audio/')) ? t('fridge.pendingVoice')
+      : n ? t('fridge.pendingPhotos', { n }) : t('fridge.pendingText');
+    const time = new Date(p.at).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+    return h('section', { class: 'card resume' },
+      h('h2', {}, p.result ? t('fridge.pendingResultTitle') : t('fridge.pendingTitle')),
+      h('p', { class: 'hint' }, t(p.result ? 'fridge.pendingResultHint' : 'fridge.pendingHint', { what, time })),
+      p.result
+        ? h('button', { class: 'btn primary wide', onclick: () => drawReview(p.result.items, p.result.gear, p.result.meta) }, t('fridge.pendingShow'))
+        : h('button', { class: 'btn primary wide', onclick: () => run({ files: pendingFiles(p), text: p.text || '' }) }, t('fridge.pendingResend')),
+      h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('fridge.pendingDiscard'))
+    );
+  };
+
+  const drawMain = async () => {
+    const p = await loadPending();
+    fill(root,
+      p ? resumeCard(p) : null,
+      captureBox({ title: t('fridge.captureTitle'), hint: t('fridge.captureHint'), onSubmit: run }),
+      h('p', { class: 'hint pad' }, t('fridge.tips'))
+    );
+  };
 
   const run = async ({ files, text }) => {
     const isVideo = files.some((f) => f.type.startsWith('video/'));
     const isVoice = files.some((f) => f.type.startsWith('audio/'));
-    const panel = workingPanel({ firstText: t(isVideo ? 'fridge.workingVideo' : isVoice ? 'fridge.workingVoice' : 'fridge.working'), onCancel: drawMain });
+    const input = isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text';
+    const panel = workingPanel({ firstText: t(isVideo ? 'fridge.workingVideo' : isVoice ? 'fridge.workingVoice' : 'fridge.working'), onCancel: async () => { await clearPending(); drawMain(); }, input });
     fill(root, panel.el);
+    await savePending(files, text);
+    const stats = {};
     try {
       const result = await analyze({
         system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
-        onStatus: panel.update, signal: panel.signal
+        onStatus: panel.update, signal: panel.signal, stats
       });
       const items = (Array.isArray(result.items) ? result.items : [])
         .filter((x) => x && !isNull(x.name))
@@ -52,9 +86,11 @@ export async function render() {
       const gear = KITCHEN_GROUPS.flatMap((key) => cleanList(result[key])
         .filter((name) => !kitchen[key].includes(name))
         .map((name) => ({ key, name })));
-      const engine = await getSetting('app', DEFAULT_SETTINGS);
       if (panel.signal.aborted) return;
-      drawReview(items, gear, { input: isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text', model: engine.geminiModel });
+      const meta = { input, model: stats.model, stats, photos: isVideo || isVoice ? 0 : files.length };
+      // 결과도 보관: 확인 화면에서 앱을 나갔다 와도 다시 볼 수 있게. 결과가 있으면 사진은 더 필요 없음.
+      await setSetting('pending', { at: Date.now(), result: { items, gear, meta } }).catch(() => {});
+      drawReview(items, gear, meta);
     } catch (e) {
       if (e.kind !== 'cancelled') drawError(e);
     } finally {
@@ -66,7 +102,8 @@ export async function render() {
     const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout' };
     fill(root, h('div', { class: 'working' },
       h('p', { class: 'status error' }, map[e.kind] ? t(map[e.kind]) : t('ai.fail', { message: e.message })),
-      e.kind === 'nokey' || e.kind === 'badkey' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings')) : null,
+      e.kind === 'nokey' || e.kind === 'badkey' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
+        : h('button', { class: 'btn primary wide', onclick: async () => { const p = await loadPending(); if (p && !p.result) run({ files: pendingFiles(p), text: p.text || '' }); else drawMain(); } }, t('fridge.pendingResend')),
       h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.back'))
     ));
   };
@@ -175,7 +212,10 @@ export async function render() {
     await put('scans', {
       id: newId(), date: new Date().toISOString(), engine: 'gemini', model: meta.model, input: meta.input,
       promptVersion: prompt.VERSION, appVersion: APP_VERSION, found, saved: saved.map((x) => x.name),
-      accuracy: denom ? Math.round((kept / denom) * 100) : null
+      accuracy: denom ? Math.round((kept / denom) * 100) : null,
+      // 걸린 시간 기록 (D31): 파일 크기, 올리기·AI 답 시간, 시도한 버전과 실패 이유
+      mb: meta.stats?.mb, photos: meta.photos, uploadMs: meta.stats?.uploadMs, aiMs: meta.stats?.aiMs,
+      totalMs: meta.stats?.totalMs, tries: meta.stats?.tries
     });
     // 도구·양념은 내 주방에
     const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
@@ -184,6 +224,7 @@ export async function render() {
       if (g.box.checked && !kitchen[g.key].includes(g.name)) { kitchen[g.key].push(g.name); gearCount++; }
     }
     if (gearCount) await setSetting('kitchen', kitchen);
+    await clearPending();
     toast(t('fridge.saved2', { foods: saved.length, gear: gearCount }));
     location.hash = saved.length ? '#inventory' : '#kitchen';
   };

@@ -75,12 +75,24 @@ export function pickDefaultModel(models) {
 // 다음 단계(재료 인식·추천·레시피)에서 쓸 공통 호출. parts에는 글·사진·영상 조각이 들어간다.
 // language는 i18n의 aiLanguageName() 값 (D10: AI 답변 언어도 설정을 따른다).
 // timeoutMs 안에 답이 없으면 'timeout' 으로 끝낸다 (그러면 다른 AI 버전으로 넘어감).
-export async function generate({ key, model, parts, system, language, json = false, signal, timeoutMs = 120000 }) {
+// AI가 답하기 전에 '고민'하는 양. 재료 찾기는 깊은 고민이 필요 없어서 줄이면 훨씬 빨라진다 (D31).
+// Gemini 3 이후: thinkingLevel 'low'. Gemini 2.5 flash: 고민 한도 1024. lite는 원래 고민을 거의 안 해서 그대로.
+export function thinkingFor(model) {
+  const major = parseFloat((model.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || '0');
+  if (major >= 3) return { thinkingConfig: { thinkingLevel: 'low' } };
+  if (major >= 2.5 && /flash/.test(model) && !/lite/.test(model)) return { thinkingConfig: { thinkingBudget: 1024 } };
+  return {};
+}
+
+export async function generate({ key, model, parts, system, language, json = false, signal, timeoutMs = 120000, useThinking = true }) {
   const systemText = [system, language && `Always respond in ${language}.`].filter(Boolean).join('\n\n');
   const body = {
     contents: [{ role: 'user', parts }],
     ...(systemText && { systemInstruction: { parts: [{ text: systemText }] } }),
-    ...(json && { generationConfig: { responseMimeType: 'application/json' } })
+    generationConfig: {
+      ...(json && { responseMimeType: 'application/json' }),
+      ...(useThinking && thinkingFor(model))
+    }
   };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
@@ -95,6 +107,12 @@ export async function generate({ key, model, parts, system, language, json = fal
     });
   } catch (e) {
     if (ctrl.signal.aborted) throw new GeminiError(signal?.aborted ? 'cancelled' : 'timeout', 'aborted');
+    // 이 버전이 '고민 줄이기' 설정을 모르면 설정 없이 한 번 더
+    if (useThinking && e.kind === 'other' && /thinking/i.test(e.message)) {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      return generate({ key, model, parts, system, language, json, signal, timeoutMs, useThinking: false });
+    }
     throw e;
   } finally {
     clearTimeout(timer);
