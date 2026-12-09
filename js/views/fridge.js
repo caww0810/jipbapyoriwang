@@ -19,6 +19,52 @@ const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).tr
 export async function render() {
   const root = h('div', {});
 
+  // 사진이 많으면 3장씩 나눠 동시에 보내고 결과를 합친다 (D38). 한 번에 9장보다 3장씩 3번이 훨씬 빨리 끝난다.
+  const BATCH = 3;
+  const analyzeBatches = async (files, text, panel, stats) => {
+    const groups = [];
+    for (let i = 0; i < files.length; i += BATCH) groups.push(files.slice(i, i + BATCH));
+    let done = 0;
+    const show = () => panel.update('batch', { done, total: groups.length, photos: files.length });
+    show();
+    const t0 = Date.now();
+    const results = await Promise.allSettled(groups.map(async (g, i) => {
+      const st = {};
+      const r = await analyze({
+        system: prompt.system(today()), instruction: prompt.INSTRUCTION, files: g, text: i === 0 ? text : '',
+        // 묶음마다 '붐벼서 바꾸는 중' 같은 소식은 그대로 보여 주고, 나머지는 묶음 진행률로
+        onStatus: (kind, info) => (kind === 'switch' || kind === 'lastTry' ? panel.update(kind, info) : show()),
+        signal: panel.signal, stats: st
+      });
+      done++; show();
+      return { r, st };
+    }));
+    const ok = results.filter((x) => x.status === 'fulfilled').map((x) => x.value);
+    if (!ok.length) throw results[0].reason;
+    const merged = { items: [] };
+    const seen = new Set();
+    for (const { r } of ok) {
+      for (const it of Array.isArray(r.items) ? r.items : []) {
+        const k = sameKey(it?.name) + '|' + (it?.storage || '');
+        if (!it || seen.has(k)) continue; // 두 사진에 같은 것이 찍혀도 한 번만
+        seen.add(k); merged.items.push(it);
+      }
+      for (const key of KITCHEN_GROUPS) merged[key] = [...(merged[key] || []), ...(Array.isArray(r[key]) ? r[key] : [])];
+    }
+    const sts = ok.map((x) => x.st);
+    Object.assign(stats, {
+      model: [...new Set(sts.map((x) => x.model))].join(', '),
+      mb: Math.round(files.reduce((a, f) => a + f.size, 0) / 104857.6) / 10,
+      uploadMs: Math.max(...sts.map((x) => x.uploadMs || 0)),
+      aiMs: Math.max(...sts.map((x) => x.aiMs || 0)),
+      totalMs: Date.now() - t0,
+      tries: sts.flatMap((x) => x.tries || []),
+      batches: groups.length,
+      failedPhotos: results.reduce((a, x, i) => a + (x.status === 'rejected' ? groups[i].length : 0), 0)
+    });
+    return merged;
+  };
+
   // 보내던 것 이어 하기 (D33): 아이폰은 앱을 나가면 보내던 요청을 끊거나 앱을 다시 시작한다.
   // 그래서 보내기 전에 사진·영상·글을 기기에 잠시 보관해 두고, 결과를 저장하거나 지우면 없앤다.
   // 아이폰은 카메라로 찍은 파일을 '임시 파일 주소'로만 넘겨줘서, 나중에 그 주소의 파일이 지워질 수 있다.
@@ -76,10 +122,12 @@ export async function render() {
     files = await savePending(files, text);
     const stats = {};
     try {
-      const result = await analyze({
-        system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
-        onStatus: panel.update, signal: panel.signal, stats
-      });
+      const result = input === 'photo' && files.length > BATCH
+        ? await analyzeBatches(files, text, panel, stats)
+        : await analyze({
+          system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
+          onStatus: panel.update, signal: panel.signal, stats
+        });
       const items = (Array.isArray(result.items) ? result.items : [])
         .filter((x) => x && !isNull(x.name))
         .map((x) => ({
@@ -128,6 +176,19 @@ export async function render() {
         : h('button', { class: 'btn primary wide', onclick: async () => { const p = await loadPending(); if (p && !p.result) run({ files: pendingFiles(p), text: p.text || '' }); else drawMain(); } }, t('fridge.pendingResend')),
       h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.back'))
     ));
+  };
+
+  // 걸린 시간 한 줄 (D38): 어디서 느렸는지 보이게. 예) 85초 걸림 · 올리기 2초 · AI 83초 · 붐벼서 버전 바꿈 1번
+  const timingLine = (st) => {
+    if (!st?.totalMs) return null;
+    const sec = (ms) => Math.round((ms || 0) / 1000);
+    const switched = (st.tries || []).filter((x) => x.kind).length;
+    const parts = [t('fridge.took', { sec: sec(st.totalMs) })];
+    if (st.uploadMs > 1500) parts.push(t('fridge.tookUpload', { sec: sec(st.uploadMs) }));
+    parts.push(t('fridge.tookAI', { sec: sec(st.aiMs) }));
+    if (st.batches) parts.push(t('fridge.tookBatches', { n: st.batches }));
+    if (switched) parts.push(t('fridge.tookSwitched', { n: switched }));
+    return h('p', { class: 'hint pad timing' }, parts.join(' · '));
   };
 
   // 확인·수정 화면
@@ -206,6 +267,8 @@ export async function render() {
     fill(root, 
       h('p', { class: 'intro' }, items.length || gear.length ? t('fridge.reviewIntro2', { foods: items.length, gear: gear.length }) : t('fridge.reviewNone')),
       dupCount ? h('p', { class: 'intro dup-intro' }, t('fridge.dupIntro', { n: dupCount })) : null,
+      meta?.stats?.failedPhotos ? h('p', { class: 'intro dup-intro' }, t('fridge.someFailed', { n: meta.stats.failedPhotos })) : null,
+      timingLine(meta?.stats),
       items.length ? h('h2', { class: 'list-title' }, t('fridge.foodsTitle', { count: items.length })) : null,
       items.length ? list : null,
       h('button', {

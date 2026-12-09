@@ -36,6 +36,7 @@ export function workingPanel({ firstText, onCancel, input = 'text' }) {
       if (kind === 'thinking') stage.textContent = t('working.thinking');
       if (kind === 'switch') stage.textContent = t(`working.switch.${info.reason || 'busy'}`, { n: info.n, total: info.total });
       if (kind === 'lastTry') stage.textContent = t('working.lastTry');
+      if (kind === 'batch') stage.textContent = t('working.batch', info);
     }
   };
 
