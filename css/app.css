@@ -233,3 +233,5 @@ textarea.input { resize: vertical; line-height: 1.5; }
 input.input.date { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
 input.input.date::-webkit-date-and-time-value { text-align: left; }
 .sticky-save { position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); box-shadow: 0 4px 14px #0002; z-index: 4; }
+.list-title { font-size: 1.05rem; margin: 18px 4px 8px; }
+label.review-row { cursor: pointer; }

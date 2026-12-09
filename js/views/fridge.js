@@ -1,16 +1,17 @@
-// 냉장고 탭: 영상·사진(냉장고, 영수증)·글로 재료 넣기 → AI가 찾은 목록 확인·수정 → 재고에 저장.
+// 넣기 탭: 영상·사진(냉장고, 주방, 영수증)·말·글로 넣기 → AI가 재료와 도구·양념으로 나눔 → 확인·수정 → 재료는 재고, 도구·양념은 내 주방에 저장 (D26).
 import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { captureBox } from './capture.js';
 import { workingPanel } from './working.js';
-import { analyze } from '../ai/index.js';
-import { getAll, put, newId, getSetting } from '../store.js';
-import { DEFAULT_SETTINGS } from '../defaults.js';
+import { analyze, cleanList } from '../ai/index.js';
+import { getAll, put, newId, getSetting, setSetting } from '../store.js';
+import { DEFAULT_SETTINGS, DEFAULT_KITCHEN } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
 
 const STORAGES = ['fridge', 'freezer', 'room'];
+const KITCHEN_GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
 const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).trim());
 
 export async function render() {
@@ -47,8 +48,13 @@ export async function render() {
           confidence: typeof x.confidence === 'number' ? x.confidence : null,
           fromAI: true
         }));
+      const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
+      const gear = KITCHEN_GROUPS.flatMap((key) => cleanList(result[key])
+        .filter((name) => !kitchen[key].includes(name))
+        .map((name) => ({ key, name })));
       const engine = await getSetting('app', DEFAULT_SETTINGS);
-      drawReview(items, { input: isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text', model: engine.geminiModel });
+      if (panel.signal.aborted) return;
+      drawReview(items, gear, { input: isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text', model: engine.geminiModel });
     } catch (e) {
       if (e.kind !== 'cancelled') drawError(e);
     } finally {
@@ -66,13 +72,14 @@ export async function render() {
   };
 
   // 확인·수정 화면
-  const drawReview = (items, meta) => {
+  const drawReview = (items, gear, meta) => {
     const found = items.map((x) => x.name);
     const rows = [];
     const list = h('div', { class: 'review-list' });
 
-    const saveBtn = h('button', { class: 'btn primary wide sticky-save', onclick: () => saveAll(rows, found, meta) });
-    const updateCount = () => { saveBtn.textContent = t('fridge.saveCount', { count: rows.filter((r) => r.check.checked).length }); };
+    const saveBtn = h('button', { class: 'btn primary wide sticky-save', onclick: () => saveAll(rows, found, meta, gearRef) });
+    let gearRef = [];
+    const updateCount = () => { saveBtn.textContent = t('fridge.saveCount', { count: rows.filter((r) => r.check.checked).length + gearRef.filter((g) => g.box.checked).length }); };
 
     // 한 줄 요약: [체크] 이름 / 양 · 보관 · 소비기한(출처)  [고치기]. 누르면 아래에 고치는 칸이 펼쳐진다.
     const addRow = (item, open = false) => {
@@ -117,20 +124,33 @@ export async function render() {
     };
     items.forEach((x) => addRow(x));
 
+    const gearChecks = gear.map((g) => ({ ...g, box: h('input', { type: 'checkbox', checked: true, onchange: updateCount }) }));
+    gearRef = gearChecks;
+    updateCount();
+    const gearSection = gearChecks.length ? h('div', {},
+      h('h2', { class: 'list-title' }, t('fridge.gearTitle', { count: gearChecks.length })),
+      h('p', { class: 'hint pad' }, t('fridge.gearHint')),
+      h('div', { class: 'review-list' }, gearChecks.map((g) => h('label', { class: 'review-row review-line' },
+        g.box,
+        h('div', { class: 'review-text' }, h('strong', {}, g.name), h('small', {}, t(`kitchen.${g.key}`))))))
+    ) : null;
+
     fill(root, 
-      h('p', { class: 'intro' }, items.length ? t('fridge.reviewIntro', { count: items.length }) : t('fridge.reviewNone')),
-      list,
+      h('p', { class: 'intro' }, items.length || gear.length ? t('fridge.reviewIntro2', { foods: items.length, gear: gear.length }) : t('fridge.reviewNone')),
+      items.length ? h('h2', { class: 'list-title' }, t('fridge.foodsTitle', { count: items.length })) : null,
+      items.length ? list : null,
       h('button', {
         class: 'btn ghost wide',
         onclick: () => addRow({ name: '', quantity: '', kind: 'ingredient', storage: 'fridge', expiry: '', expirySource: 'manual', source: null, giver: '', addedDate: today(), confidence: null, fromAI: false }, true)
       }, t('fridge.addMissing')),
+      gearSection,
       h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.cancel')),
       saveBtn
     );
   };
 
   // 재고에 합치기: 같은 이름 + 같은 보관 위치면 새 정보로 갱신.
-  const saveAll = async (rows, found, meta) => {
+  const saveAll = async (rows, found, meta, gearChecks = []) => {
     const inventory = await getAll('inventory');
     const saved = [];
     for (const r of rows) {
@@ -157,8 +177,15 @@ export async function render() {
       promptVersion: prompt.VERSION, appVersion: APP_VERSION, found, saved: saved.map((x) => x.name),
       accuracy: denom ? Math.round((kept / denom) * 100) : null
     });
-    toast(t('fridge.saved', { count: saved.length }));
-    location.hash = '#inventory';
+    // 도구·양념은 내 주방에
+    const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
+    let gearCount = 0;
+    for (const g of gearChecks) {
+      if (g.box.checked && !kitchen[g.key].includes(g.name)) { kitchen[g.key].push(g.name); gearCount++; }
+    }
+    if (gearCount) await setSetting('kitchen', kitchen);
+    toast(t('fridge.saved2', { foods: saved.length, gear: gearCount }));
+    location.hash = saved.length ? '#inventory' : '#kitchen';
   };
 
   drawMain();

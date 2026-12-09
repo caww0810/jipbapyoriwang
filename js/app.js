@@ -10,7 +10,7 @@ import * as fridge from './views/fridge.js';
 import * as inventory from './views/inventory.js';
 
 const TABS = [
-  { id: 'fridge', icon: '🧊', view: () => fridge.render() },
+  { id: 'fridge', icon: '📥', view: () => fridge.render() },
   { id: 'inventory', icon: '📋', view: () => inventory.render() },
   { id: 'cook', icon: '🍳', view: () => placeholder.render('cook') },
   { id: 'kitchen', icon: '🧂', view: () => kitchen.render() },
