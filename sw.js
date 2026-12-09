@@ -1,6 +1,6 @@
 // 서비스 워커: 인터넷이 끊겨도 앱 화면이 열리도록 파일을 기기에 보관한다.
 // 새 버전을 올리면 CACHE 이름의 번호를 바꾼다 (js/version.js와 같게).
-const CACHE = 'jipbapyoriwang-0.1.0-a4';
+const CACHE = 'jipbapyoriwang-0.1.0-a5';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/version.js', 'js/store.js', 'js/defaults.js', 'js/ui.js', 'js/media.js', 'js/recorder.js', 'js/date.js',
@@ -11,7 +11,10 @@ const SHELL = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' = 휴대폰에 남은 예전 파일이 아니라 GitHub에서 새로 받아 보관한다.
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -27,8 +30,11 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // cache: 'no-cache' = 매번 GitHub에 "바뀌었나?"를 물어본다. 이게 없으면 GitHub Pages가 10분 동안
+  // 예전 파일을 그대로 쓰게 해서, 새 파일과 예전 파일이 섞여 앱이 빈 화면이 될 수 있다 (D27).
+  const fresh = e.request.mode === 'navigate' ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' });
   e.respondWith(
-    fetch(e.request)
+    fresh
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copy));
