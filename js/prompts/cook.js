@@ -1,6 +1,6 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-1';
+export const VERSION = 'cook-2';
 
 // 재고·내 주방을 AI가 읽기 쉬운 글로 만든다.
 export function context({ inventory, kitchen, today }) {
@@ -26,7 +26,8 @@ Rules:
 - Never use foods the person does not eat.
 - Prefer ingredients whose expiry is closest (or already passed but likely still fine), and side dishes (반찬) that should be eaten soon.
 - Use the person's real cookware (brand, size) and adjust heat and time to it (e.g. cast iron pots: preheat, use residual heat).
-- Assume salt, pepper, water and cooking oil may be missing only if not in the inventory; mark anything not in the inventory as "have": false.
+- Water and ice are always available: never list them as missing. Cooked rice (밥) counts as available when rice (쌀) or rice is in the inventory. Mark other things not in the inventory as "have": false / missing.
+- If an ingredient's expiry has already passed, you may still suggest it, but add a tip telling the person to check smell, color and texture first, cook it thoroughly (강불로 속까지 익히기), and throw it away if anything seems off.
 - Follow the person's recipe rules exactly. Always: the requested number of servings; solids in g, liquids in ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
 - Write everything in the response language. Return JSON only.`;
 

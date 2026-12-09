@@ -8,6 +8,7 @@ import { analyze } from '../ai/index.js';
 import { workingPanel } from './working.js';
 import { today, daysLeft } from '../date.js';
 import * as prompt from '../prompts/cook.js';
+import { sameKey } from '../names.js';
 
 const TYPES = ['any', 'rice', 'soup', 'noodle', 'side', 'main'];
 
@@ -19,6 +20,27 @@ export async function render() {
   const inventory = (await getAll('inventory')).filter((x) => x.status !== 'used');
   const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
   const ctx = () => prompt.context({ inventory, kitchen, today: today() });
+
+  // AI가 '없는 재료'로 잘못 적는 것 바로잡기 (D46)
+  // ① 물·얼음은 늘 있는 것 ② 밥은 재고에 쌀이나 밥이 있으면 있는 것(지어서 씀)
+  const keys = inventory.map((x) => sameKey(x.name));
+  const hasRice = keys.some((k) => k.includes('쌀') || k.includes('밥'));
+  const alwaysHave = (name) => {
+    const k = sameKey(name);
+    if (/^(물|정수|생수|찬물|냉수|뜨거운물|끓는물|따뜻한물|얼음|얼음물)$/.test(k)) return true;
+    if (hasRice && /^(밥|쌀밥|흰밥|공깃밥|공기밥|즉석밥|따뜻한밥|찬밥|쌀)$/.test(k)) return true;
+    return keys.includes(k);
+  };
+  const realMissing = (list) => (Array.isArray(list) ? list : []).filter((m) => m && !alwaysHave(m));
+  // ③ 기한이 지난 재료를 쓰는 요리에는 안전 안내 (D46)
+  const expired = inventory.filter((x) => daysLeft(x.expiry) != null && daysLeft(x.expiry) < 0);
+  const expiredIn = (names) => expired.filter((x) => (names || []).some((n) => {
+    const a = sameKey(n), b = sameKey(x.name);
+    return a && b && (a.includes(b) || b.includes(a));
+  }));
+  const pastWarn = (list) => list.length ? h('p', { class: 'past-warn' }, t('cook.pastWarn', {
+    list: list.map((x) => t('cook.pastItem', { name: x.name, n: -daysLeft(x.expiry) })).join(', ')
+  })) : null;
 
   const ask = async (firstText, instruction, onDone, retry) => {
     const panel = workingPanel({ firstText, onCancel: drawMain, input: 'text' });
@@ -94,7 +116,8 @@ export async function render() {
       h('small', { class: 'dish-meta' }, [d.type, d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · ')),
       d.why ? h('p', { class: 'dish-why' }, d.why) : null,
       (d.uses || []).length ? h('p', { class: 'dish-uses' }, t('cook.uses', { list: d.uses.join(', ') })) : null,
-      (d.missing || []).length ? h('p', { class: 'dish-missing' }, t('cook.missing', { list: d.missing.join(', ') })) : h('p', { class: 'dish-ok' }, t('cook.allHave'))
+      realMissing(d.missing).length ? h('p', { class: 'dish-missing' }, t('cook.missing', { list: realMissing(d.missing).join(', ') })) : h('p', { class: 'dish-ok' }, t('cook.allHave')),
+      pastWarn(expiredIn(d.uses))
     ))),
     h('button', { class: 'btn ghost wide', onclick: recommend }, t('cook.again')),
     h('button', { class: 'btn ghost wide', onclick: drawMain }, t('cook.back'))
@@ -114,7 +137,10 @@ export async function render() {
       ask(t('cook.thinkingRevise'), prompt.revise({ ctx: ctx(), recipe: r, request: req }),
         (nr) => drawRecipe(nr, { dish, round: round + 1 }), revise);
     };
-    const ings = Array.isArray(r.ingredients) ? r.ingredients : [];
+    const ings = (Array.isArray(r.ingredients) ? r.ingredients : [])
+      .map((x) => (x && x.have === false && alwaysHave(x.name) ? { ...x, have: true } : x)).filter(Boolean);
+    const past = expiredIn(ings.map((x) => x.name));
+    const isPast = (name) => expiredIn([name]).length > 0;
     const steps = Array.isArray(r.steps) ? r.steps : [];
     fill(root,
       h('section', { class: 'card recipe' },
@@ -122,9 +148,10 @@ export async function render() {
         h('h2', { class: 'recipe-title' }, r.title || dish?.name || ''),
         h('p', { class: 'hint' }, [r.servings ? t('cook.servings', { n: r.servings }) : null, r.minutes ? t('cook.minutes', { n: r.minutes }) : null].filter(Boolean).join(' · ')),
         (r.tools || []).length ? h('p', { class: 'hint' }, t('cook.tools', { list: r.tools.join(', ') })) : null,
+        pastWarn(past),
         h('h3', {}, t('cook.ingredients')),
         h('ul', { class: 'ing-list' }, ings.map((x) => h('li', { class: x.have === false ? 'no' : '' },
-          h('span', {}, x.name), h('span', { class: 'amt' }, x.amount || ''), x.have === false ? h('small', {}, t('cook.notHave')) : null))),
+          h('span', {}, x.name), h('span', { class: 'amt' }, x.amount || ''), x.have === false ? h('small', {}, t('cook.notHave')) : isPast(x.name) ? h('small', { class: 'past' }, t('cook.pastTag')) : null))),
         h('h3', {}, t('cook.steps')),
         h('ol', { class: 'step-list' }, steps.map((s) => h('li', {}, String(s).replace(/^\s*\d+[.)]\s*/, '')))),
         (r.substitutes || []).length ? [h('h3', {}, t('cook.substitutes')), h('ul', { class: 'tip-list' }, r.substitutes.map((x) => h('li', {}, x)))] : null,
