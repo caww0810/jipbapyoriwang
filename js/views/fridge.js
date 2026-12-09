@@ -9,11 +9,12 @@ import { DEFAULT_KITCHEN } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
+import { sameKey } from '../names.js';
 
 const STORAGES = ['fridge', 'freezer', 'room'];
-const KITCHEN_GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
-// 같은 재료인지 볼 때: 띄어쓰기·괄호 속 설명·대소문자를 무시 ("양배추 (채 썬 것)" = "양배추") (D37)
-const sameKey = (name) => String(name || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '').toLowerCase();
+// 내 주방에는 닳지 않는 것만 (D40). 양념·소스·오일은 재료처럼 재고로.
+const KITCHEN_GROUPS = ['tools', 'measures', 'avoid'];
+const KINDS = ['ingredient', 'dish', 'seasoning'];
 const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).trim());
 
 export async function render() {
@@ -49,7 +50,7 @@ export async function render() {
         if (!it || seen.has(k)) continue; // 두 사진에 같은 것이 찍혀도 한 번만
         seen.add(k); merged.items.push(it);
       }
-      for (const key of KITCHEN_GROUPS) merged[key] = [...(merged[key] || []), ...(Array.isArray(r[key]) ? r[key] : [])];
+      for (const key of [...KITCHEN_GROUPS, 'pantry']) merged[key] = [...(merged[key] || []), ...(Array.isArray(r[key]) ? r[key] : [])];
     }
     const sts = ok.map((x) => x.st);
     Object.assign(stats, {
@@ -128,14 +129,16 @@ export async function render() {
           system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
           onStatus: panel.update, signal: panel.signal, stats
         });
-      const items = (Array.isArray(result.items) ? result.items : [])
+      // 예전 지시문처럼 양념을 pantry로 따로 주면 재고(양념)로 바꿔 넣는다 (D40)
+      const pantryItems = cleanList(result.pantry).map((name) => ({ name, kind: 'seasoning', storage: 'room', expirySource: 'estimated' }));
+      const items = [...(Array.isArray(result.items) ? result.items : []), ...pantryItems]
         .filter((x) => x && !isNull(x.name))
         .map((x) => ({
           name: String(x.name).trim(),
           quantity: isNull(x.quantity) ? '' : String(x.quantity),
           grams: typeof x.grams === 'number' ? x.grams : null,
-          kind: x.kind === 'dish' ? 'dish' : 'ingredient',
-          storage: STORAGES.includes(x.storage) ? x.storage : 'fridge',
+          kind: KINDS.includes(x.kind) ? x.kind : 'ingredient',
+          storage: STORAGES.includes(x.storage) ? x.storage : x.kind === 'seasoning' ? 'room' : 'fridge',
           expiry: isNull(x.expiry) ? '' : String(x.expiry).slice(0, 10),
           expirySource: ['said', 'label', 'estimated'].includes(x.expirySource) ? x.expirySource : 'estimated',
           source: x.source === 'received' ? 'received' : x.source === 'bought' ? 'bought' : null,
@@ -223,7 +226,7 @@ export async function render() {
         const e = expiry.value ? `${expiry.value.slice(5).replace('-', '/')}${expiry.value === item.expiry ? ` ${t(`expirySource.${item.expirySource}`)}` : ''}` : t('inventory.noDate');
         sub.textContent = [
           qty.value, t(`storage.${storage.value}`), e,
-          item.kind === 'dish' ? t('fridge.dish') : null,
+          item.kind === 'dish' ? t('fridge.dish') : item.kind === 'seasoning' ? t('fridge.seasoning') : null,
           item.source === 'received' ? t('fridge.received', { giver: item.giver || '' }).trim() : null,
           low ? t('fridge.unsure') : null
         ].filter(Boolean).join(' · ');

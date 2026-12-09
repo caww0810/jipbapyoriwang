@@ -4,7 +4,8 @@ import { t } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_KITCHEN } from '../defaults.js';
 
-const GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
+// 양념·소스·오일은 재고 탭에서 관리한다 (D40)
+const GROUPS = ['tools', 'measures', 'avoid'];
 
 export async function render() {
   const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
@@ -16,6 +17,7 @@ export async function render() {
     fill(root, 
       h('a', { class: 'btn primary wide link-btn', href: '#fridge' }, t('kitchen.goAdd')),
       h('p', { class: 'intro' }, t('kitchen.intro')),
+      h('p', { class: 'hint pad' }, t('kitchen.pantryMoved')),
       ...GROUPS.map(listSection),
       section(t('kitchen.servings'),
         h('div', { class: 'stepper' },
@@ -35,7 +37,7 @@ export async function render() {
         class: 'btn ghost wide',
         onclick: async () => {
           if (!confirm(t('kitchen.resetConfirm'))) return;
-          Object.assign(kitchen, structuredClone(DEFAULT_KITCHEN));
+          Object.assign(kitchen, structuredClone(DEFAULT_KITCHEN), { pantry: [] }); // 양념은 재고에 그대로
           await save(); drawMain();
         }
       }, t('kitchen.reset'))

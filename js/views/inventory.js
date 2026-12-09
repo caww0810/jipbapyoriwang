@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import { getAll, put, remove } from '../store.js';
 import { daysLeft } from '../date.js';
 
-const FILTERS = ['all', 'soon', 'fridge', 'freezer', 'room', 'dish'];
+const FILTERS = ['all', 'soon', 'fridge', 'freezer', 'room', 'dish', 'seasoning'];
 const STORAGES = ['fridge', 'freezer', 'room'];
 
 // 한글 초성 검색: "ㄷㅂ" 로 "두부"를 찾는다.
@@ -43,6 +43,7 @@ export async function render() {
   const pass = (x) => {
     if (filter === 'soon') { const d = daysLeft(x.expiry); return d != null && d <= 3; }
     if (filter === 'dish') return x.kind === 'dish';
+    if (filter === 'seasoning') return x.kind === 'seasoning';
     return filter === 'all' || x.storage === filter;
   };
 
@@ -103,7 +104,7 @@ export async function render() {
       item.quantity,
       item.left && item.left !== 'full' ? t(`inventory.left.${item.left}`) : null,
       t(`storage.${item.storage}`),
-      item.kind === 'dish' ? t('fridge.dish') : null,
+      item.kind === 'dish' ? t('fridge.dish') : item.kind === 'seasoning' ? t('fridge.seasoning') : null,
       item.source === 'received' ? t('fridge.received', { giver: item.giver || '' }).trim() : null
     ].filter(Boolean).join(' · ');
     const open = openId === item.id;
