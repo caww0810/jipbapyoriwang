@@ -2,7 +2,7 @@
 // 레시피는 내 주방의 '레시피 규칙 메모'를 따른다 (2인분, g·ml, 순서에 양 괄호, 강불·중불·약불, 고치면 전체 다시).
 import { h, fill, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
-import { getAll, put, remove, newId, getSetting } from '../store.js';
+import { getAll, put, remove, newId, getSetting, setSetting } from '../store.js';
 import { DEFAULT_KITCHEN } from '../defaults.js';
 import { analyze } from '../ai/index.js';
 import { workingPanel } from './working.js';
@@ -12,11 +12,30 @@ import { sameKey } from '../names.js';
 
 const TYPES = ['any', 'rice', 'soup', 'noodle', 'side', 'main'];
 
-// 탭을 옮겨 다녀도 마지막 추천과 고르던 조건이 남아 있게 (앱을 닫으면 사라짐)
-const state = { type: 'any', soonFirst: true, want: '', dishes: null };
+// 탭을 옮겨 다녀도 마지막 추천과 고르던 조건이 남아 있게
+const state = { type: 'any', soonFirst: true, want: '', dishes: null, at: 0, recipes: {}, shown: [] };
+
+// AI를 아끼려고 마지막 추천과 한 번 받은 레시피를 기기에 둔다 (D48).
+// 앱을 닫았다 열어도 남고, 같은 요리를 다시 누르면 AI를 부르지 않는다.
+const CACHE = 'cookCache';
+const MAX_RECIPES = 20;
+let loaded = false;
+async function loadCache() {
+  if (loaded) return;
+  loaded = true;
+  const c = await getSetting(CACHE, null);
+  if (c && Array.isArray(c.dishes)) Object.assign(state, { dishes: c.dishes, at: c.at || 0, recipes: c.recipes || {}, shown: c.shown || [] });
+}
+function saveCache() {
+  const names = Object.keys(state.recipes);
+  if (names.length > MAX_RECIPES) names.slice(0, names.length - MAX_RECIPES).forEach((n) => delete state.recipes[n]);
+  return setSetting(CACHE, { dishes: state.dishes, at: state.at, recipes: state.recipes, shown: state.shown });
+}
+const atText = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 export async function render() {
   const root = h('div', {});
+  await loadCache();
   const inventory = (await getAll('inventory')).filter((x) => x.status !== 'used');
   const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
   const ctx = () => prompt.context({ inventory, kitchen, today: today() });
@@ -96,7 +115,7 @@ export async function render() {
         h('p', { class: 'field-label' }, t('cook.wantLabel')),
         want,
         h('button', { class: 'btn primary wide', disabled: !inventory.length, onclick: recommend }, t('cook.recommend')),
-        state.dishes ? h('button', { class: 'btn ghost wide', onclick: () => drawDishes(state.dishes) }, t('cook.lastList')) : null
+        state.dishes && state.dishes.length ? h('button', { class: 'btn ghost wide', onclick: () => drawDishes(state.dishes) }, t('cook.lastList', { at: atText(state.at) })) : null
       ),
       saved.length ? h('h2', { class: 'list-title' }, t('cook.saved', { n: saved.length })) : null,
       saved.length ? h('div', { class: 'review-list' }, saved.map((r) => h('button', { class: 'review-row saved-recipe', onclick: () => drawRecipe(r.recipe, { savedId: r.id }) },
@@ -105,12 +124,19 @@ export async function render() {
   };
 
   // ② 추천
+  // "다른 요리 추천 받기"는 방금 보여 준 요리를 빼고 고르게 한다
   const recommend = () => ask(t('cook.thinkingDishes'),
-    prompt.recommend({ ctx: ctx(), want: state.want.trim(), type: state.type === 'any' ? '' : t(`cook.type.${state.type}`), soonFirst: state.soonFirst }),
-    (res) => { state.dishes = (Array.isArray(res.dishes) ? res.dishes : []).filter((d) => d && d.name); drawDishes(state.dishes); },
+    prompt.recommend({ ctx: ctx(), want: state.want.trim(), type: state.type === 'any' ? '' : t(`cook.type.${state.type}`), soonFirst: state.soonFirst, avoid: state.shown }),
+    (res) => {
+      state.dishes = (Array.isArray(res.dishes) ? res.dishes : []).filter((d) => d && d.name).slice(0, prompt.COUNT);
+      state.at = Date.now();
+      state.shown = [...state.dishes.map((d) => d.name), ...state.shown.filter((n) => !state.dishes.some((d) => d.name === n))].slice(0, 12);
+      saveCache();
+      drawDishes(state.dishes);
+    },
     recommend);
 
-  const drawDishes = (dishes) => fill(root,
+  const drawDishes = (dishes) => { window.scrollTo(0, 0); fill(root,
     h('p', { class: 'intro' }, dishes.length ? t('cook.dishesIntro', { n: dishes.length }) : t('cook.noDishes')),
     h('div', { class: 'dish-list' }, dishes.map((d) => h('button', { class: 'card dish', onclick: () => openRecipe(d) },
       h('strong', { class: 'dish-name' }, d.name),
@@ -118,17 +144,25 @@ export async function render() {
       d.why ? h('p', { class: 'dish-why' }, d.why) : null,
       (d.uses || []).length ? h('p', { class: 'dish-uses' }, t('cook.uses', { list: d.uses.join(', ') })) : null,
       realMissing(d.missing).length ? h('p', { class: 'dish-missing' }, t('cook.missing', { list: realMissing(d.missing).join(', ') })) : h('p', { class: 'dish-ok' }, t('cook.allHave')),
-      pastWarn(expiredIn(d.uses))
+      pastWarn(expiredIn(d.uses)),
+      state.recipes[d.name] ? h('small', { class: 'dish-ready' }, t('cook.ready')) : null
     ))),
+    h('p', { class: 'hint' }, t('cook.againHint')),
     h('button', { class: 'btn ghost wide', onclick: recommend }, t('cook.again')),
     h('button', { class: 'btn ghost wide', onclick: drawMain }, t('cook.back'))
-  );
+  ); };
 
   // ③ 레시피
-  const openRecipe = (dish) => ask(t('cook.thinkingRecipe', { name: dish.name }),
-    prompt.recipe({ ctx: ctx(), dish }),
-    (r) => drawRecipe(r, { dish }),
-    () => openRecipe(dish));
+  // 한 번 받은 레시피는 기기에 있는 것을 바로 보여 준다(AI 안 부름)
+  const keep = (dish, r, round) => { state.recipes[dish.name] = { r, round }; saveCache(); };
+  const openRecipe = (dish) => {
+    const c = state.recipes[dish.name];
+    if (c) return drawRecipe(c.r, { dish, round: c.round || 1 });
+    return ask(t('cook.thinkingRecipe', { name: dish.name }),
+      prompt.recipe({ ctx: ctx(), dish }),
+      (r) => { keep(dish, r, 1); drawRecipe(r, { dish }); },
+      () => openRecipe(dish));
+  };
 
   const drawRecipe = (r, { dish, savedId, round = 1 } = {}) => {
     const request = h('textarea', { class: 'input', rows: 2, placeholder: t('cook.revisePh') });
@@ -136,7 +170,7 @@ export async function render() {
       const req = request.value.trim();
       if (!req) { request.focus(); return; }
       ask(t('cook.thinkingRevise'), prompt.revise({ ctx: ctx(), recipe: r, request: req }),
-        (nr) => drawRecipe(nr, { dish, round: round + 1 }), revise);
+        (nr) => { if (dish && !savedId) keep(dish, nr, round + 1); drawRecipe(nr, { dish, round: round + 1 }); }, revise);
     };
     const ings = (Array.isArray(r.ingredients) ? r.ingredients : [])
       .map((x) => (x && x.have === false && alwaysHave(x.name) ? { ...x, have: true } : x)).filter(Boolean);

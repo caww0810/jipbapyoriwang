@@ -1,6 +1,9 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-3';
+export const VERSION = 'cook-4';
+
+// 한 번에 추천하는 요리 수 (D48: 많을 필요 없고 잘 알려진 요리 1~2개)
+export const COUNT = 2;
 
 // 재고·내 주방을 AI가 읽기 쉬운 글로 만든다.
 export function context({ inventory, kitchen, today }) {
@@ -24,6 +27,7 @@ ${kitchen.rules || ''}`;
 
 export const SYSTEM = `You are a Korean home-cooking assistant for one household. Suggest dishes and write recipes using what the person already has.
 Rules:
+- Suggest only well-known everyday dishes that anyone in Korea knows by name. A main ingredient may be named in front of a well-known dish, but never invent odd fusion dishes.
 - Never use foods the person does not eat.
 - Prefer ingredients whose expiry is closest (or already passed but likely still fine), and side dishes (반찬) that should be eaten soon.
 - Use the person's real cookware (brand, size) and adjust heat and time to it (e.g. cast iron pots: preheat, use residual heat).
@@ -33,11 +37,14 @@ Rules:
 - Follow the person's recipe rules exactly. Always: the requested number of servings; solids in g, liquids in ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
 - Write everything in the response language. Return JSON only.`;
 
-export function recommend({ ctx, want, type, soonFirst }) {
+export function recommend({ ctx, want, type, soonFirst, avoid = [] }) {
   return `${ctx}
 
-요청: ${type && type !== 'any' ? `종류는 "${type}"` : '종류는 아무거나'}${want ? `, 먹고 싶은 것: ${want}` : ''}${soonFirst ? ', 기한이 가까운 재료를 꼭 먼저 쓰기' : ''}.
-지금 가진 것으로 만들 수 있는 요리 5가지를 추천해 주세요. 없는 재료가 적을수록 좋아요.
+요청: ${type && type !== 'any' ? `종류는 "${type}"` : '종류는 아무거나'}${want ? `, 먹고 싶은 것: ${want}` : ''}${soonFirst ? ', 기한이 가까운 재료를 먼저 쓰기' : ''}.
+지금 가진 것으로 만들 수 있는 요리 ${COUNT}가지만 추천해 주세요.
+- 한국 가정에서 흔히 먹고 누구나 이름을 들으면 아는 요리만 (예: 김치찌개, 된장찌개, 제육볶음, 계란말이, 잡채, 카레라이스, 볶음밥, 떡볶이, 미역국, 불고기).
+- 이름은 "주재료 + 잘 알려진 요리" 정도까지 좋음 (좋은 예: 쑥갓 느타리버섯 된장찌개, 꼬막무침 비빔쫄면, 오징어 양배추 볶음, 시금치나물 계란말이). 이미 만든 반찬·제품을 다른 요리로 바꾸거나 어색하게 섞은 요리는 금지 (나쁜 예: 제주흑돼지 팽이버섯 볶음, 치킨카레 우동풍 당면 볶음, 오징어볶음 양배추 덮밥).
+- 가진 재료가 주재료가 되는 요리를 고르고, 없는 재료가 한두 개 있어도 괜찮음.${avoid.length ? `\n- 방금 보여 준 요리는 빼기: ${avoid.join(', ')}` : ''}
 JSON: {"dishes":[{"name":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string],"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
 }
 
