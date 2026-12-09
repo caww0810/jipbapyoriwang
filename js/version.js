@@ -1,2 +1,2 @@
 // 앱 버전. 고칠 때마다 올리고 docs/CHANGELOG.md에 같은 번호로 기록한다.
-export const APP_VERSION = '0.1.0-a21';
+export const APP_VERSION = '0.1.0-a22';

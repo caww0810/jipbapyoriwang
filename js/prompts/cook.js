@@ -1,6 +1,6 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-7';
+export const VERSION = 'cook-8';
 
 // 한 번에 추천하는 요리 수 (D48에서 2개 → D51에서 6개)
 export const COUNT = 6;
@@ -28,7 +28,7 @@ ${lines.join('\n') || '(없음)'}
 ${kitchen.rules || ''}`;
 }
 
-export const SYSTEM = `You are a Korean home-cooking assistant for one household. Suggest dishes and write recipes using what the person already has.
+export const SYSTEM = `You are a home-cooking assistant for one Korean household that enjoys many cuisines (Korean, Chinese, Japanese, Italian, Western, Southeast Asian…). Suggest dishes and write recipes using what the person already has.
 Rules:
 - Suggest only well-known everyday dishes that anyone in Korea knows by name. A main ingredient may be named in front of a well-known dish, but never invent odd fusion dishes.
 - Never use foods the person does not eat.
@@ -45,7 +45,9 @@ export function recommend({ ctx, want, type, soonFirst, avoid = [], relaxed = fa
 
 요청: ${type && type !== 'any' ? `종류는 "${type}"` : '종류는 아무거나'}${want ? `, 먹고 싶은 것: ${want}` : ''}${soonFirst ? ', 기한이 가까운 재료를 먼저 쓰기' : ''}.
 지금 가진 것으로 만들 수 있는 요리 ${COUNT}가지만 추천해 주세요.
-- 한국 가정에서 흔히 먹고 누구나 이름을 들으면 아는 요리만 (예: 김치찌개, 된장찌개, 제육볶음, 계란말이, 잡채, 카레라이스, 볶음밥, 떡볶이, 미역국, 불고기).
+- 누구나 이름을 들으면 아는 요리만 (예: 김치찌개, 제육볶음 / 마파두부, 짜장밥, 계란볶음밥 / 오야코동, 규동, 일본식 카레 / 토마토 파스타, 알리오 올리오, 리조또 / 함박스테이크, 오믈렛 / 팟타이, 나시고렝).
+- 분류를 고루: 한식(분식 포함)은 많아야 ${Math.ceil(COUNT / 2)}가지, 나머지는 중식·일식·이탈리안·양식·동남아 등 서로 다른 분류에서. 가진 재료로 할 수 있는 다른 나라 요리를 꼭 찾아볼 것.
+- 대부분 한 끼가 되는 메인 요리로. 샐러드·밑반찬은 많아야 1가지.
 - 이름은 "주재료 + 잘 알려진 요리" 정도까지 좋음 (좋은 예: 쑥갓 느타리버섯 된장찌개, 꼬막무침 비빔쫄면, 오징어 양배추 볶음, 시금치나물 계란말이). 이미 만든 반찬·제품을 다른 요리로 바꾸거나 어색하게 섞은 요리는 금지 (나쁜 예: 제주흑돼지 팽이버섯 볶음, 치킨카레 우동풍 당면 볶음, 오징어볶음 양배추 덮밥).
 - 가진 재료가 주재료가 되는 요리를 고르고, 없는 재료가 한두 개 있어도 괜찮음.${avoid.length ? `\n- 방금 보여 준 요리는 빼기: ${avoid.join(', ')}` : ''}
 - 반드시 ${COUNT}가지를 채울 것. 딱 맞는 요리가 없으면 없는 재료가 더 있어도 되니 가진 재료를 하나라도 쓰는 흔한 요리를 고르기. 빈 목록은 안 됨.${relaxed ? '\n- (다시 묻는 중) 조건을 느슨하게: 종류·기한 조건을 무시해도 되니 꼭 요리 이름을 주세요.' : ''}
