@@ -27,3 +27,13 @@ export async function movePantryToInventory() {
   await setSetting('kitchen', kitchen);
   return moved;
 }
+
+// D44: 한국에서 쓰는 이름으로. "코코트" → "꼬꼬떼" (스타우브). 내 주방 도구 이름만 바꾼다.
+export async function koreanToolNames() {
+  const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
+  const fixed = (kitchen.tools || []).map((x) => x.replace(/코코트/g, '꼬꼬떼'));
+  const unique = [...new Set(fixed)];
+  if (unique.join('|') === (kitchen.tools || []).join('|')) return;
+  kitchen.tools = unique;
+  await setSetting('kitchen', kitchen);
+}

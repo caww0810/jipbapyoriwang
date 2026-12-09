@@ -22,6 +22,7 @@ export async function render() {
 
   // 사진이 많으면 3장씩 나눠 동시에 보내고 결과를 합친다 (D38). 한 번에 9장보다 3장씩 3번이 훨씬 빨리 끝난다.
   const BATCH = 3;
+  let knownTools = []; // 이미 내 주방에 있는 도구 이름 (AI에게 알려 줘서 겹치지 않게, D44)
   const analyzeBatches = async (files, text, panel, stats) => {
     const groups = [];
     for (let i = 0; i < files.length; i += BATCH) groups.push(files.slice(i, i + BATCH));
@@ -32,7 +33,7 @@ export async function render() {
     const results = await Promise.allSettled(groups.map(async (g, i) => {
       const st = {};
       const r = await analyze({
-        system: prompt.system(today()), instruction: prompt.INSTRUCTION, files: g, text: i === 0 ? text : '',
+        system: prompt.system(today(), knownTools), instruction: prompt.INSTRUCTION, files: g, text: i === 0 ? text : '',
         // 묶음마다 '붐벼서 바꾸는 중' 같은 소식은 그대로 보여 주고, 나머지는 묶음 진행률로
         onStatus: (kind, info) => (kind === 'switch' || kind === 'lastTry' ? panel.update(kind, info) : show()),
         signal: panel.signal, stats: st
@@ -123,10 +124,12 @@ export async function render() {
     files = await savePending(files, text);
     const stats = {};
     try {
+      const k0 = await getSetting('kitchen', DEFAULT_KITCHEN);
+      knownTools = [...(k0.tools || []), ...(k0.measures || [])];
       const result = input === 'photo' && files.length > BATCH
         ? await analyzeBatches(files, text, panel, stats)
         : await analyze({
-          system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
+          system: prompt.system(today(), knownTools), instruction: prompt.INSTRUCTION, files, text,
           onStatus: panel.update, signal: panel.signal, stats
         });
       // 예전 지시문처럼 양념을 pantry로 따로 주면 재고(양념)로 바꿔 넣는다 (D40)
@@ -179,6 +182,21 @@ export async function render() {
         : h('button', { class: 'btn primary wide', onclick: async () => { const p = await loadPending(); if (p && !p.result) run({ files: pendingFiles(p), text: p.text || '' }); else drawMain(); } }, t('fridge.pendingResend')),
       h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.back'))
     ));
+  };
+
+  // 내 주방에 비슷한 도구가 이미 있는지 (D44): 같은 브랜드(첫 낱말)이거나 이름이 서로를 품으면 '비슷함'.
+  // 예) 새 "스타우브 주물냄비 (레드)" ↔ 기존 "스타우브 꼬꼬떼 20cm" → 비슷함 → 기본으로 체크를 풀어 둔다.
+  const similarTool = (g, kitchen) => {
+    if (g.key === 'avoid') return null;
+    const key = sameKey(g.name);
+    const brand = String(g.name).trim().split(/\s+/)[0];
+    const list = [...(kitchen.tools || []), ...(kitchen.measures || [])];
+    return list.find((x) => {
+      const k = sameKey(x);
+      if (k.includes(key) || key.includes(k)) return true;
+      const b = String(x).trim().split(/\s+/)[0];
+      return brand.length >= 2 && b === brand && String(g.name).trim().includes(' ');
+    }) || null;
   };
 
   // 걸린 시간 한 줄 (D38): 어디서 느렸는지 보이게. 예) 85초 걸림 · 올리기 2초 · AI 83초 · 붐벼서 버전 바꿈 1번
@@ -259,12 +277,16 @@ export async function render() {
 
     // 도구·식기 줄도 저장 전에 고칠 수 있게: 이름(브랜드·모델·크기·색)과 어디에 넣을지 (D43)
     const gearRow = (g) => {
-      const box = h('input', { type: 'checkbox', checked: true, 'aria-label': t('fridge.include'), onchange: () => { row.classList.toggle('off', !box.checked); updateCount(); } });
+      const like = similarTool(g, kitchenNow);
+      const box = h('input', { type: 'checkbox', checked: !like, 'aria-label': t('fridge.include'), onchange: () => { row.classList.toggle('off', !box.checked); updateCount(); } });
       const name = h('input', { class: 'input', value: g.name, placeholder: t('fridge.gearNamePh') });
       const group = h('select', { class: 'input' }, KITCHEN_GROUPS.map((k) => h('option', { value: k, selected: k === g.key }, t(`kitchen.${k}`))));
       const title = h('strong', {});
       const sub = h('small', {});
-      const refresh = () => { title.textContent = name.value || t('fridge.name'); sub.textContent = t(`kitchen.${group.value}`); };
+      const refresh = () => {
+        title.textContent = name.value || t('fridge.name');
+        sub.textContent = like ? `${t(`kitchen.${group.value}`)} · ${t('fridge.gearLike', { name: like })}` : t(`kitchen.${group.value}`);
+      };
       name.addEventListener('input', refresh); group.addEventListener('change', refresh);
       const editor = h('div', { class: 'row-editor', hidden: true },
         h('label', { class: 'span2' }, h('span', {}, t('fridge.gearName')), name),
@@ -273,12 +295,13 @@ export async function render() {
       );
       const toggle = () => { editor.hidden = !editor.hidden; editBtn.textContent = editor.hidden ? t('fridge.edit') : t('fridge.done'); };
       const editBtn = h('button', { class: 'btn small ghost', onclick: toggle }, t('fridge.edit'));
-      const row = h('div', { class: 'review-row' },
+      const row = h('div', { class: `review-row${like ? ' dup off' : ''}` },
         h('div', { class: 'review-line' }, box, h('div', { class: 'review-text', onclick: toggle }, title, sub), editBtn),
         editor);
       refresh();
       return { g, box, name, group, row };
     };
+    const kitchenNow = await getSetting('kitchen', DEFAULT_KITCHEN);
     const gearChecks = gear.map(gearRow);
     gearRef = gearChecks;
     updateCount();
