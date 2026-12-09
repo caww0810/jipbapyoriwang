@@ -74,7 +74,15 @@ export default {
     today: '오늘까지',
     dday: 'D-{n}',
     used: '다 씀',
-    removed: '{name} 뺐어요'
+    removed: '{name} 다 썼어요',
+    undo: '되돌리기',
+    searchPlaceholder: '재료 찾기 (예: 두부, ㄷㅂ)',
+    clear: '지우기',
+    found: '{count}개',
+    noMatch: '찾는 재료가 없어요.',
+    leftSaved: '{name}: {left}',
+    left: { full: '그대로', half: '반 남음', little: '조금 남음' },
+    filter: { all: '전체', soon: '임박', fridge: '냉장', freezer: '냉동', room: '실온', dish: '반찬' }
   },
   working: {
     upload: '영상을 Google에 올리는 중… {pct}% ({mb}MB)',
