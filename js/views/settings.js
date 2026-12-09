@@ -4,6 +4,7 @@ import { t, LANGUAGES, languageName, setLanguage } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
+import { usageLine } from './quota.js';
 import { listModels, pickDefaultModel, rankModels } from '../ai/gemini.js';
 
 export async function render({ rerender }) {
@@ -91,6 +92,7 @@ export async function render({ rerender }) {
         class: 'btn ghost wide',
         onclick: async () => { s.geminiKey = ''; s.geminiModel = ''; keyInput.value = ''; models = []; await save(); fillModels(); status.textContent = ''; toast(t('settings.keyCleared')); }
       }, t('settings.clearKey')),
+      usageLine(),
       h('p', { class: 'hint' }, `${t('app.name')} · ${t('app.version', { version: APP_VERSION })}`)
     )
   );

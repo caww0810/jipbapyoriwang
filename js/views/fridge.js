@@ -1,6 +1,7 @@
 // 넣기 탭: 영상·사진(냉장고, 주방, 영수증)·말·글로 넣기 → AI가 재료와 도구·양념으로 나눔 → 확인·수정 → 재료는 재고, 도구·양념은 내 주방에 저장 (D26).
 import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
+import { quotaText, usageLine } from './quota.js';
 import { captureBox } from './capture.js';
 import { workingPanel } from './working.js';
 import { analyze, cleanList } from '../ai/index.js';
@@ -174,7 +175,8 @@ export async function render() {
     const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout', nomodel: 'ai.noModel', lost: 'ai.lost' };
     // 영어 원문 오류는 바로 보여 주지 않고, 쉬운 말 + 접어 둔 '자세히'에만 (D35)
     fill(root, h('div', { class: 'working' },
-      h('p', { class: 'status error' }, t(map[e.kind] || 'ai.fail')),
+      h('p', { class: 'status error' }, e.kind === 'quota' ? quotaText(e) : t(map[e.kind] || 'ai.fail')),
+      e.kind === 'quota' ? usageLine() : null,
       e.kind === 'lost' ? null : h('p', { class: 'hint' }, t('ai.keptNote')),
       !map[e.kind] || e.kind === 'nomodel' ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, e.message)) : null,
       e.kind === 'nokey' || e.kind === 'badkey' || e.kind === 'nomodel' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
