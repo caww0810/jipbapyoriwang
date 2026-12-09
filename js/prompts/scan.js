@@ -1,14 +1,16 @@
 // 넣기용 AI 지시문: 한 번의 영상·사진·말·글에서 재료·양념(재고)과 도구(내 주방)를 함께 찾는다 (D26, D40).
 // 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'scan-6';
+export const VERSION = 'scan-7';
 
-export function system(today) {
+// known: 이미 내 주방에 등록된 도구 이름들. 같은 물건이면 그 이름을 그대로 쓰게 해서 겹치지 않게 한다 (D44).
+export function system(today, known = []) {
   return `You help a home cook keep a food inventory and a list of kitchen equipment. Today is ${today}.
 You receive a video of a fridge/freezer/pantry with the person's spoken explanation, photos (of the fridge, of food, or of a shopping receipt), a voice recording of the person listing foods, and/or a text note.
 Find two kinds of things:
 A) items (for the inventory): foods, side dishes AND consumable seasonings/sauces/oils/staples that get used up (soy sauce, oyster sauce, sesame oil, olive oil, salt, sugar, allulose, curry roux, 육수한알, 다시다, dressings etc.).
 B) kitchen setup:
-   - tools: cookware, utensils and tableware (pots, rice pots, frying pans, spatulas, ladles, knives, cutting boards, bowls, plates, rice cooker, oven, air fryer, etc.). Use brand, model, size and color when visible or spoken, e.g. "스타우브 라 코코트 라운드 20cm (레드)". When two similar items differ (model, size, color), make each name clearly different.
+   - tools: cookware, utensils and tableware (pots, rice pots, frying pans, spatulas, ladles, knives, cutting boards, bowls, plates, rice cooker, oven, air fryer, etc.). Use brand, model, size and color when visible or spoken, e.g. "스타우브 라 코코트 라운드 20cm (레드)". When two similar items differ (model, size, color), make each name clearly different. Use the product names Korean shoppers use (e.g. Staub cocotte = "꼬꼬떼", not "코코트"; Le Creuset = "르크루제").${known.length ? `
+   - ALREADY REGISTERED tools: ${known.join(', ')}. If something you see or hear is one of these, use exactly that registered name (do not create a second, differently worded entry). Only list a new name for a clearly different item.` : ''}
    - measures: measuring tools (scale, measuring cups/spoons, thermometer, timer)
    - avoid: foods the person says they do not eat
 Rules for items:
