@@ -14,7 +14,8 @@
 - 기기 안 저장소 `js/store.js` (IndexedDB, 인수인계 6-4 데이터 모델의 표를 미리 만들어 둠)
 
 ### 결정
-- D4 확인 완료, D11~D14 추가 (`docs/DECISIONS.md`)
+- D4 확인 완료, D11~D15 추가 (`docs/DECISIONS.md`)
+- D15: 재료 입력 방법에 장 본 영수증 사진 추가 계획 (v0.1, ROADMAP 반영)
 
 ## [준비] — 2026-12-09
 
