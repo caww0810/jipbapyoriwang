@@ -1,8 +1,8 @@
 // AI 엔진 고르기. 지금은 Gemini만 연결되어 있고, Claude는 다음 단계에서 같은 모양으로 붙인다 (D3).
-import { getSetting } from '../store.js';
+import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_SETTINGS } from '../defaults.js';
-import { aiLanguageName } from '../i18n/index.js';
-import { generate, GeminiError } from './gemini.js';
+import { aiLanguageName, setEngine } from '../i18n/index.js';
+import { generate, GeminiError, listModels, rankModels } from './gemini.js';
 import { fileToPart } from '../media.js';
 
 export { GeminiError as AIError };
@@ -16,6 +16,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // stats 객체를 넘기면 어디서 시간이 걸렸는지 채워 준다 (올리기, AI 답, 시도한 버전들).
 export async function analyze({ system, instruction, files = [], text = '', onStatus = () => {}, signal, stats = {} }) {
   const s = await getSetting('app', DEFAULT_SETTINGS);
+  setEngine(s.engine);
   if (!s.geminiKey) throw new GeminiError('nokey', 'no key');
   const t0 = Date.now();
   stats.tries = [];
@@ -29,15 +30,29 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
   parts.push({ text: instruction });
   stats.uploadMs = Date.now() - t0;
 
-  const models = [...new Set([s.geminiModel, ...(s.geminiFallbacks || []), 'gemini-2.5-flash', 'gemini-2.5-flash-lite'].filter(Boolean))];
+  // 쓸 수 있는 버전만: 키 확인 때 받은 목록(주 버전 + 예비). Google이 막은 버전(blockedModels)은 뺀다 (D35).
+  const blocked = new Set(s.blockedModels || []);
+  let models = [...new Set([s.geminiModel, ...(s.geminiFallbacks || [])].filter((m) => m && !blocked.has(m)))];
+  if (models.length < 3) {
+    // 예비 버전이 모자라면 Google에 지금 쓸 수 있는 목록을 다시 물어 채운다 (사용량을 거의 쓰지 않음)
+    try {
+      const fresh = rankModels(await listModels(s.geminiKey)).filter((m) => !blocked.has(m));
+      models = [...new Set([...models, ...fresh])].slice(0, 5);
+      if (!models.includes(s.geminiModel) && models.length) {
+        await setSetting('app', { ...s, geminiModel: models[0], geminiFallbacks: models.slice(1) }).catch(() => {});
+      }
+    } catch (_) { /* 목록을 못 받아도 있는 것으로 진행 */ }
+  }
+  if (!models.length) throw new GeminiError('nomodel', 'no usable model');
   const plan = models.map((model, i) => ({ model, step: i === 0 ? 'thinking' : 'switch', n: i + 1 }));
   plan.push({ model: models[0], step: 'lastTry', n: models.length + 1 });
   let lastError;
+  let mainError; // 사용자에게 보여 줄 대표 이유: 붐빔·한도·시간 초과가 '이 버전은 못 씀'보다 중요
   let reason = '';
   for (const p of plan) {
     if (signal?.aborted) throw new GeminiError('cancelled', 'cancelled');
     if (p.step === 'lastTry') {
-      if (lastError?.kind !== 'busy') break; // 붐빔이 아닌 이유(한도·시간 초과)면 마지막 재시도는 의미 없음
+      if (mainError?.kind !== 'busy') break; // 붐빔이 아닌 이유(한도·시간 초과)면 마지막 재시도는 의미 없음
       onStatus('lastTry', {});
       await wait(3000);
     } else {
@@ -54,14 +69,21 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
     } catch (e) {
       stats.tries.push({ model: p.model, ms: Date.now() - tt, kind: e.kind });
       lastError = e;
-      if (e.kind === 'busy' || e.kind === 'quota' || e.kind === 'timeout' || (e.kind === 'other' && /not found|not supported/i.test(e.message))) {
+      if (e.kind === 'unavailable') {
+        // Google이 이 버전을 더는 못 쓰게 함 → 기억해 두고 다음부터 건너뜀
+        blocked.add(p.model);
+        await setSetting('app', { ...s, blockedModels: [...blocked] }).catch(() => {});
+        continue;
+      }
+      if (e.kind === 'busy' || e.kind === 'quota' || e.kind === 'timeout') {
+        mainError = mainError?.kind === 'busy' ? mainError : e;
         reason = e.kind === 'timeout' ? 'slow' : e.kind === 'quota' ? 'quota' : 'busy';
         continue; // 다음 AI 버전으로
       }
       throw e;
     }
   }
-  throw lastError;
+  throw mainError || (lastError?.kind === 'unavailable' ? new GeminiError('nomodel', lastError.message) : lastError);
 }
 
 function parseJson(raw) {

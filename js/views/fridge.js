@@ -99,10 +99,13 @@ export async function render() {
   };
 
   const drawError = (e) => {
-    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout' };
+    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout', nomodel: 'ai.noModel' };
+    // 영어 원문 오류는 바로 보여 주지 않고, 쉬운 말 + 접어 둔 '자세히'에만 (D35)
     fill(root, h('div', { class: 'working' },
-      h('p', { class: 'status error' }, map[e.kind] ? t(map[e.kind]) : t('ai.fail', { message: e.message })),
-      e.kind === 'nokey' || e.kind === 'badkey' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
+      h('p', { class: 'status error' }, t(map[e.kind] || 'ai.fail')),
+      h('p', { class: 'hint' }, t('ai.keptNote')),
+      !map[e.kind] || e.kind === 'nomodel' ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, e.message)) : null,
+      e.kind === 'nokey' || e.kind === 'badkey' || e.kind === 'nomodel' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
         : h('button', { class: 'btn primary wide', onclick: async () => { const p = await loadPending(); if (p && !p.result) run({ files: pendingFiles(p), text: p.text || '' }); else drawMain(); } }, t('fridge.pendingResend')),
       h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.back'))
     ));
