@@ -2,6 +2,7 @@
 // 레시피는 내 주방의 '레시피 규칙 메모'를 따른다 (2인분, g·ml, 순서에 양 괄호, 강불·중불·약불, 고치면 전체 다시).
 import { h, fill, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
+import { quotaText, usageLine } from './quota.js';
 import { getAll, put, remove, newId, getSetting, setSetting } from '../store.js';
 import { DEFAULT_KITCHEN } from '../defaults.js';
 import { analyze } from '../ai/index.js';
@@ -78,7 +79,8 @@ export async function render() {
   const drawError = (e, retry) => {
     const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout', nomodel: 'ai.noModel' };
     fill(root, h('div', { class: 'working' },
-      h('p', { class: 'status error' }, t(map[e.kind] || 'ai.fail')),
+      h('p', { class: 'status error' }, e.kind === 'quota' ? quotaText(e) : t(map[e.kind] || 'ai.fail')),
+      e.kind === 'quota' ? usageLine() : null,
       h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, e.message)),
       e.kind === 'nokey' || e.kind === 'badkey' || e.kind === 'nomodel'
         ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))

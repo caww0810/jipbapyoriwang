@@ -9,6 +9,20 @@ export class GeminiError extends Error {
   }
 }
 
+// 429(사용 한도)의 자세한 내용: 하루 한도인지 1분 한도인지, 몇 초 뒤 다시 되는지 (D53)
+// Google은 error.details에 QuotaFailure(violations[].quotaId)와 RetryInfo(retryDelay "37s")를 넣어 준다.
+export function quotaInfo(body, msg = '') {
+  const details = Array.isArray(body?.error?.details) ? body.error.details : [];
+  const ids = details.flatMap((d) => (Array.isArray(d.violations) ? d.violations : []))
+    .map((v) => `${v.quotaId || ''} ${v.quotaMetric || ''}`).join(' ');
+  const text = `${ids} ${msg}`;
+  const retry = details.find((d) => d.retryDelay)?.retryDelay;
+  const m = /retry in ([\d.]+)\s*s/i.exec(msg);
+  const retrySec = retry ? Math.ceil(parseFloat(retry)) : m ? Math.ceil(parseFloat(m[1])) : null;
+  const scope = /PerDay/i.test(text) ? 'day' : /PerMinute/i.test(text) ? 'minute' : null;
+  return { scope, retrySec };
+}
+
 async function call(path, key, options = {}) {
   if (!key) throw new GeminiError('nokey', 'no key');
   let res;
@@ -30,7 +44,9 @@ async function call(path, key, options = {}) {
       : res.status === 429 ? 'quota'
       : res.status >= 500 ? 'busy' // 503 "high demand / spikes in demand": Google 서버가 붐빔
       : 'other';
-    throw new GeminiError(kind, msg);
+    const err = new GeminiError(kind, msg);
+    if (kind === 'quota') Object.assign(err, quotaInfo(body, msg));
+    throw err;
   }
   return body;
 }

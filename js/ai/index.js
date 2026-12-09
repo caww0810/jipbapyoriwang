@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS } from '../defaults.js';
 import { aiLanguageName, setEngine } from '../i18n/index.js';
 import { generate, GeminiError, listModels, rankModels } from './gemini.js';
 import { fileToPart } from '../media.js';
+import { countRequest } from './usage.js';
 
 export { GeminiError as AIError };
 
@@ -75,6 +76,7 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
     const tt = Date.now();
     try {
       const isLast = p.n >= models.length; // 마지막 버전(과 마지막 재시도)은 충분히 기다린다
+      countRequest(p.model).catch(() => {}); // 오늘 요청 수 세기 (D53)
       const raw = await generate({ key: s.geminiKey, model: p.model, parts, system, language: aiLanguageName(), json: true, signal, timeoutMs: isLast ? 120000 : quickMs });
       stats.tries.push({ model: p.model, ms: Date.now() - tt, ok: true });
       if (stats.tries.length > 1 && p.model !== models[0]) await patchApp({ preferredModel: { id: p.model, until: Date.now() + PREFER_MS } });
@@ -84,7 +86,7 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
       stats.totalMs = Date.now() - t0;
       return parseJson(raw);
     } catch (e) {
-      stats.tries.push({ model: p.model, ms: Date.now() - tt, kind: e.kind });
+      stats.tries.push({ model: p.model, ms: Date.now() - tt, kind: e.kind, scope: e.scope, retrySec: e.retrySec });
       lastError = e;
       if (e.kind === 'unavailable') {
         // Google이 이 버전을 더는 못 쓰게 함 → 기억해 두고 다음부터 건너뜀
@@ -107,8 +109,15 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
     }
   }
   const err = mainError || (lastError?.kind === 'unavailable' ? new GeminiError('nomodel', lastError.message) : lastError);
+  if (err.kind === 'quota') {
+    // 버전마다 한도가 따로라, 1분 한도인 버전이 하나라도 있으면 잠시 뒤 되고, 모두 하루 한도면 초기화 시각까지 (D53)
+    const q = stats.tries.filter((x) => x.kind === 'quota');
+    const minute = q.filter((x) => x.scope === 'minute');
+    err.scope = minute.length ? 'minute' : q.length && q.every((x) => x.scope === 'day') ? 'day' : null;
+    err.retrySec = minute.length ? Math.max(...minute.map((x) => x.retrySec || 60)) : null;
+  }
   // '자세히 (개발용)'에 보일 내용: 마지막 오류 + 시도한 버전과 결과
-  err.message = `${lastError.message} | ${stats.tries.map((x) => `${x.model} ${x.kind || 'ok'} ${Math.round(x.ms / 1000)}s`).join(', ')} | ${stats.mb}MB`;
+  err.message = `${lastError.message} | ${stats.tries.map((x) => `${x.model} ${x.kind || 'ok'}${x.scope ? `(${x.scope})` : ''} ${Math.round(x.ms / 1000)}s`).join(', ')} | ${stats.mb}MB`;
   throw err;
 }
 
