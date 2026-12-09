@@ -190,7 +190,8 @@ export async function render() {
     if (st.uploadMs > 1500) parts.push(t('fridge.tookUpload', { sec: sec(st.uploadMs) }));
     parts.push(t('fridge.tookAI', { sec: sec(st.aiMs) }));
     if (st.batches) parts.push(t('fridge.tookBatches', { n: st.batches }));
-    if (switched) parts.push(t('fridge.tookSwitched', { n: switched }));
+    parts.push(t('fridge.tookSwitched', { n: switched })); // 0번이어도 보여 준다 (D42)
+    if (st.model) parts.push(st.model);
     return h('p', { class: 'hint pad timing' }, parts.join(' · '));
   };
 

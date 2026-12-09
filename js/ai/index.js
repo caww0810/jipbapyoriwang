@@ -15,8 +15,8 @@ async function patchApp(change) {
 }
 
 // 한 버전이 이 시간 안에 답하지 않으면 기다리지 않고 다음 버전으로 (D39).
-// 사진·글·말은 보통 10~20초면 되므로 35초, 영상은 90초. 마지막 버전은 2분까지 기다린다.
-const QUICK_MS = { video: 90000, other: 35000 };
+// 사진·글·말은 보통 10~20초면 되므로 35초, 영상은 60초(D42). 마지막 버전은 2분까지 기다린다.
+const QUICK_MS = { video: 60000, other: 35000 };
 // 붐빌 때 빨리 답한 버전은 1시간 동안 먼저 쓴다 (D39)
 const PREFER_MS = 60 * 60 * 1000;
 
@@ -70,7 +70,7 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
       onStatus('lastTry', {});
       await wait(3000);
     } else {
-      onStatus(p.step, { model: p.model, n: p.n, total: models.length, reason });
+      onStatus(p.step, { model: p.model, n: p.n, total: models.length, reason, limit: Math.round((p.n >= models.length ? 120000 : quickMs) / 1000) });
     }
     const tt = Date.now();
     try {

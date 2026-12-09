@@ -109,6 +109,8 @@ export default {
     upload: '영상을 {ai}에 올리는 중… {pct}% ({mb}MB)',
     preparing: '{ai}가 영상을 읽을 준비를 하는 중…',
     thinking: 'AI가 보고 듣는 중이에요…',
+    versionWait: '{ai} 버전 {n}/{total} · {limit}초 안에 답이 없으면 다른 버전으로 바꿔요',
+    versionLast: '{ai} 마지막 버전 {n}/{total} · {limit}초까지 기다려요',
     switch: {
       busy: '{ai}가 붐빈다고 해서, 다른 버전으로 바꿔서 하는 중… ({n}/{total})',
       slow: '이 버전이 답이 늦어서, 빠른 다른 버전으로 바꿔서 하는 중… ({n}/{total})',

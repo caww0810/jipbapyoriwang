@@ -9,6 +9,8 @@ export function workingPanel({ firstText, onCancel, input = 'text' }) {
   const stage = h('p', { class: 'stage' }, firstText);
   const bar = h('div', { class: 'progress', hidden: true }, h('div', { class: 'progress-fill' }));
   const clock = h('p', { class: 'hint elapsed' }, '');
+  // 지금 몇 번째 AI 버전으로, 몇 초까지 기다리는지 (D42)
+  const versionLine = h('p', { class: 'hint version-line', hidden: true }, '');
   const slowTip = h('p', { class: 'hint slow-tip', hidden: true }, t(input === 'video' ? 'working.slowTipVideo' : 'working.slowTip'));
   let sec = 0;
   const timer = setInterval(() => {
@@ -19,7 +21,7 @@ export function workingPanel({ firstText, onCancel, input = 'text' }) {
 
   const el = h('div', { class: 'working' },
     h('div', { class: 'spinner', 'aria-hidden': 'true' }),
-    stage, bar, clock, h('p', { class: 'hint stay-here' }, t('working.stayHere')), slowTip,
+    stage, bar, clock, versionLine, h('p', { class: 'hint stay-here' }, t('working.stayHere')), slowTip,
     h('button', { class: 'btn ghost wide', onclick: () => { ctrl.abort(); stop(); onCancel(); } }, t('working.cancel'))
   );
 
@@ -32,12 +34,18 @@ export function workingPanel({ firstText, onCancel, input = 'text' }) {
   const update = (kind, info = {}) => {
     if (kind === 'upload') {
       bar.hidden = false;
+      versionLine.hidden = true;
       bar.firstChild.style.width = `${info.pct}%`;
       stage.textContent = t('working.upload', { pct: info.pct, mb: info.mb });
     } else {
       bar.hidden = true;
       if (kind === 'preparing') stage.textContent = t('working.preparing');
       if (kind === 'thinking') stage.textContent = t('working.thinking');
+      if ((kind === 'thinking' || kind === 'switch') && info.total) {
+        versionLine.hidden = false;
+        versionLine.textContent = info.n < info.total ? t('working.versionWait', info) : t('working.versionLast', info);
+      }
+      if (kind === 'upload' || kind === 'preparing' || kind === 'batch') versionLine.hidden = true;
       if (kind === 'switch') stage.textContent = t(`working.switch.${info.reason || 'busy'}`, { n: info.n, total: info.total });
       if (kind === 'lastTry') stage.textContent = t('working.lastTry');
       if (kind === 'batch') stage.textContent = t('working.batch', info);
