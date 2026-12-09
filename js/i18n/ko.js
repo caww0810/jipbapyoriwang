@@ -88,9 +88,15 @@ export default {
     upload: '영상을 Google에 올리는 중… {pct}% ({mb}MB)',
     preparing: 'Google이 영상을 읽을 준비를 하는 중…',
     thinking: 'AI가 보고 듣는 중이에요…',
-    retry: 'Google AI가 붐벼서 다른 버전으로 다시 하는 중… ({n}번째)',
+    switch: {
+      busy: 'Google AI가 붐빈다고 해서, 다른 버전으로 바꿔서 하는 중… ({n}/{total})',
+      slow: '답이 너무 늦어서, 다른 버전으로 바꿔서 하는 중… ({n}/{total})',
+      quota: '이 버전의 무료 사용량이 차서, 다른 버전으로 바꿔서 하는 중… ({n}/{total})'
+    },
+    lastTry: '모든 버전이 붐벼요. 잠깐 쉬었다가 마지막으로 한 번 더 해 볼게요…',
     elapsed: '{sec}초 지남',
-    slowTip: '오래 걸리면 영상이 큰 경우가 많아요. 아이폰 설정 → 카메라 → 비디오 녹화를 "1080p HD, 30fps"로 바꾸고, 한 번에 30~60초만 찍으면 훨씬 빨라져요.',
+    slowTip: 'Google 쪽이 붐비는 시간에는 1~2분 걸리기도 해요. 그대로 기다리시면 돼요.',
+    slowTipVideo: 'Google 쪽이 붐비는 시간에는 1~2분 걸리기도 해요. 그대로 기다리시면 돼요. 영상은 한 번에 1분 안쪽으로 나눠 찍으면 더 빨라요.',
     cancel: '그만하고 돌아가기'
   },
   capture: {
@@ -109,7 +115,15 @@ export default {
     noMic: '이 화면에서는 녹음을 쓸 수 없어요. 글로 적기에서 키보드의 마이크 버튼으로 말해 주세요.',
     micDenied: '마이크 사용이 허락되지 않았어요. 다시 누르고 "허용"을 눌러 주세요. 계속 안 되면 아이폰 설정에서 마이크 권한을 확인해 주세요.',
     textPlaceholder: '예: 프라이팬 28cm, 뒤집개, 계량컵 있어요. 게는 안 먹어요.',
-    send: 'AI에게 보내기'
+    send: 'AI에게 보내기',
+    trayTitle: '사진 {n}장',
+    trayHint: '빼고 싶은 사진은 ×를 누르세요. 다 모았으면 아래 버튼으로 한 번에 보내요.',
+    trayEmpty: '"한 장 더 찍기"로 찍거나, 앨범에서 골라 주세요. 여러 장 모아서 한 번에 보낼 수 있어요.',
+    moreCamera: '한 장 더 찍기',
+    fromAlbum: '앨범에서 고르기',
+    sendPhotos: '사진 {n}장 AI에게 보내기',
+    photoN: '사진 {n}',
+    removePhoto: '사진 {n} 빼기'
   },
   ai: {
     noKey: '먼저 설정에서 Gemini 키를 넣어 주세요.',
@@ -120,7 +134,6 @@ export default {
     busy: 'Google AI가 지금 붐벼요 (사용자가 몰리는 시간). 몇 번 다시 해 봤지만 안 됐어요. 5~10분 뒤 다시 해 주세요.',
     quota: '오늘(또는 1분 동안) 쓸 수 있는 무료 사용량을 다 썼어요. 잠시 뒤나 내일 다시 해 주세요.',
     timeout: 'AI가 2분 넘게 답하지 않았어요. 영상을 더 짧게(30초 정도) 찍어 다시 해 주세요.',
-    retrying: 'Google AI가 붐벼서 다시 시도하는 중이에요… 조금만 기다려 주세요.',
     goSettings: '설정으로 가기'
   },
   kitchen: {

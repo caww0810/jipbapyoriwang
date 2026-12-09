@@ -2,17 +2,18 @@
 import { h } from '../ui.js';
 import { t } from '../i18n/index.js';
 
-export function workingPanel({ firstText, onCancel }) {
+// input: 'video' | 'photo' | 'voice' | 'text' — 오래 걸릴 때 안내를 입력 종류에 맞게 고른다.
+export function workingPanel({ firstText, onCancel, input = 'text' }) {
   const ctrl = new AbortController();
   const stage = h('p', { class: 'stage' }, firstText);
   const bar = h('div', { class: 'progress', hidden: true }, h('div', { class: 'progress-fill' }));
   const clock = h('p', { class: 'hint elapsed' }, '');
-  const slowTip = h('p', { class: 'hint slow-tip', hidden: true }, t('working.slowTip'));
+  const slowTip = h('p', { class: 'hint slow-tip', hidden: true }, t(input === 'video' ? 'working.slowTipVideo' : 'working.slowTip'));
   let sec = 0;
   const timer = setInterval(() => {
     sec++;
     clock.textContent = t('working.elapsed', { sec });
-    if (sec === 60) slowTip.hidden = false;
+    if (sec === 45) slowTip.hidden = false;
   }, 1000);
 
   const el = h('div', { class: 'working' },
@@ -33,7 +34,8 @@ export function workingPanel({ firstText, onCancel }) {
       bar.hidden = true;
       if (kind === 'preparing') stage.textContent = t('working.preparing');
       if (kind === 'thinking') stage.textContent = t('working.thinking');
-      if (kind === 'retry') stage.textContent = t('working.retry', { n: info.index + 1 });
+      if (kind === 'switch') stage.textContent = t(`working.switch.${info.reason || 'busy'}`, { n: info.n, total: info.total });
+      if (kind === 'lastTry') stage.textContent = t('working.lastTry');
     }
   };
 

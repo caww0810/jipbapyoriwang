@@ -5,7 +5,7 @@ import { captureBox } from './capture.js';
 import { workingPanel } from './working.js';
 import { analyze, cleanList } from '../ai/index.js';
 import { getAll, put, newId, getSetting, setSetting } from '../store.js';
-import { DEFAULT_SETTINGS, DEFAULT_KITCHEN } from '../defaults.js';
+import { DEFAULT_KITCHEN } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
@@ -25,12 +25,14 @@ export async function render() {
   const run = async ({ files, text }) => {
     const isVideo = files.some((f) => f.type.startsWith('video/'));
     const isVoice = files.some((f) => f.type.startsWith('audio/'));
-    const panel = workingPanel({ firstText: t(isVideo ? 'fridge.workingVideo' : isVoice ? 'fridge.workingVoice' : 'fridge.working'), onCancel: drawMain });
+    const input = isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text';
+    const panel = workingPanel({ firstText: t(isVideo ? 'fridge.workingVideo' : isVoice ? 'fridge.workingVoice' : 'fridge.working'), onCancel: drawMain, input });
     fill(root, panel.el);
+    const stats = {};
     try {
       const result = await analyze({
         system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
-        onStatus: panel.update, signal: panel.signal
+        onStatus: panel.update, signal: panel.signal, stats
       });
       const items = (Array.isArray(result.items) ? result.items : [])
         .filter((x) => x && !isNull(x.name))
@@ -52,9 +54,8 @@ export async function render() {
       const gear = KITCHEN_GROUPS.flatMap((key) => cleanList(result[key])
         .filter((name) => !kitchen[key].includes(name))
         .map((name) => ({ key, name })));
-      const engine = await getSetting('app', DEFAULT_SETTINGS);
       if (panel.signal.aborted) return;
-      drawReview(items, gear, { input: isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text', model: engine.geminiModel });
+      drawReview(items, gear, { input, model: stats.model, stats, photos: isVideo || isVoice ? 0 : files.length });
     } catch (e) {
       if (e.kind !== 'cancelled') drawError(e);
     } finally {
@@ -175,7 +176,10 @@ export async function render() {
     await put('scans', {
       id: newId(), date: new Date().toISOString(), engine: 'gemini', model: meta.model, input: meta.input,
       promptVersion: prompt.VERSION, appVersion: APP_VERSION, found, saved: saved.map((x) => x.name),
-      accuracy: denom ? Math.round((kept / denom) * 100) : null
+      accuracy: denom ? Math.round((kept / denom) * 100) : null,
+      // 걸린 시간 기록 (D31): 파일 크기, 올리기·AI 답 시간, 시도한 버전과 실패 이유
+      mb: meta.stats?.mb, photos: meta.photos, uploadMs: meta.stats?.uploadMs, aiMs: meta.stats?.aiMs,
+      totalMs: meta.stats?.totalMs, tries: meta.stats?.tries
     });
     // 도구·양념은 내 주방에
     const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
