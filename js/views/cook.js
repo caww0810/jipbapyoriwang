@@ -32,6 +32,17 @@ function saveCache() {
   if (names.length > MAX_RECIPES) names.slice(0, names.length - MAX_RECIPES).forEach((n) => delete state.recipes[n]);
   return setSetting(CACHE, { dishes: state.dishes, at: state.at, recipes: state.recipes, shown: state.shown });
 }
+// 음식 분류 배지 (D50): 목록에 있는 말만 둘까지. 퓨전 같은 모호한 말은 버린다
+export const cuisineOf = (d) => {
+  const raw = String(d.cuisine || d.category || '').split(/[·,/|\s]+/).map((x) => x.trim()).filter(Boolean);
+  const ok = raw.filter((x) => prompt.CUISINES.includes(x));
+  if (!ok.length && prompt.CUISINES.includes(String(d.type || '').trim())) ok.push(String(d.type).trim());
+  return [...new Set(ok)].slice(0, 2).join('·');
+};
+// 타일 위쪽 색 띠: 분류마다 색 (D54)
+const TINT = { 한식: '#E8833A', 분식: '#E26D5A', 중식: '#C0392B', 일식: '#3A6EA5', 양식: '#7A5C3E', 이탈리안: '#3F8F5A', 프렌치: '#5B5BA8', 스페인: '#C9822B', 아메리칸: '#8A4B3A', 멕시칸: '#6E9A2F', 동남아: '#B8860B', 태국: '#B8860B', 베트남: '#4E9A8A', 인도: '#C46A1A', 중동: '#9C6B3F' };
+export const cuisineColor = (d) => TINT[cuisineOf(d).split('·')[0]] || '#B9A797';
+
 const atText = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
 export async function render() {
@@ -137,14 +148,6 @@ export async function render() {
       .filter((d) => d.name);
   };
 
-  // 음식 분류 배지 (D50): 목록에 있는 말만 둘까지. 퓨전 같은 모호한 말은 버린다
-  const cuisineOf = (d) => {
-    const raw = String(d.cuisine || d.category || '').split(/[·,/|\s]+/).map((x) => x.trim()).filter(Boolean);
-    const ok = raw.filter((x) => prompt.CUISINES.includes(x));
-    if (!ok.length && prompt.CUISINES.includes(String(d.type || '').trim())) ok.push(String(d.type).trim());
-    return [...new Set(ok)].slice(0, 2).join('·');
-  };
-
   // "다른 요리 추천 받기"는 방금 보여 준 요리를 빼고 고르게 한다.
   // 목록이 비면 한 번 더, 이번엔 조건을 풀고 묻는다 (D49)
   const recommend = (relaxed = false) => ask(t(relaxed ? 'cook.thinkingAgain' : 'cook.thinkingDishes'),
@@ -163,17 +166,19 @@ export async function render() {
 
   const drawDishes = (dishes) => { window.scrollTo(0, 0); fill(root,
     h('p', { class: 'intro' }, dishes.length ? t('cook.dishesIntro', { n: dishes.length }) : t('cook.noDishes')),
-    h('div', { class: 'dish-list' }, dishes.map((d) => h('button', { class: 'card dish', onclick: () => openRecipe(d) },
-      h('div', { class: 'dish-head' },
-        h('strong', { class: 'dish-name' }, d.name),
-        cuisineOf(d) ? h('span', { class: 'cuisine' }, cuisineOf(d)) : null),
-      h('small', { class: 'dish-meta' }, [cuisineOf(d).split('·').includes(d.type) ? null : d.type, d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · ')),
-      d.why ? h('p', { class: 'dish-why' }, d.why) : null,
-      (d.uses || []).length ? h('p', { class: 'dish-uses' }, t('cook.uses', { list: d.uses.join(', ') })) : null,
-      realMissing(d.missing).length ? h('p', { class: 'dish-missing' }, t('cook.missing', { list: realMissing(d.missing).join(', ') })) : h('p', { class: 'dish-ok' }, t('cook.allHave')),
-      pastWarn(expiredIn(d.uses)),
-      state.recipes[d.name] ? h('small', { class: 'dish-ready' }, t('cook.ready')) : null
-    ))),
+    h('div', { class: 'grid2 dish-grid' }, dishes.map((d) => {
+      const miss = realMissing(d.missing);
+      const past = expiredIn(d.uses);
+      return h('button', { class: 'tile dish', onclick: () => openRecipe(d), style: `--tint:${cuisineColor(d)}` },
+        cuisineOf(d) ? h('span', { class: 'cu' }, cuisineOf(d)) : null,
+        h('strong', { class: 't dish-name' }, d.name),
+        miss.length
+          ? h('span', { class: 'w dish-missing' }, t('cook.missShort', { n: miss.length, list: miss.slice(0, 2).join(', ') }))
+          : h('span', { class: 'w dish-ok' }, t('cook.allHave')),
+        past.length ? h('span', { class: 'w past' }, t('cook.pastShort')) : null,
+        h('span', { class: 's' }, [d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · '),
+          state.recipes[d.name] ? h('span', { class: 'dish-ready' }, ' · ', t('cook.readyShort')) : null));
+    })),
     !dishes.length && state.raw ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, state.raw)) : null,
     dishes.length ? h('p', { class: 'hint' }, t('cook.againHint')) : null,
     h('button', { class: `btn ${dishes.length ? 'ghost' : 'primary'} wide`, onclick: () => recommend() }, t('cook.again')),
@@ -208,7 +213,9 @@ export async function render() {
     fill(root,
       h('section', { class: 'card recipe' },
         round > 1 ? h('p', { class: 'badge' }, t('cook.revised', { n: round })) : null,
+        dish && cuisineOf(dish) ? h('span', { class: 'cuisine' }, cuisineOf(dish)) : null,
         h('h2', { class: 'recipe-title' }, r.title || dish?.name || ''),
+        dish?.why ? h('p', { class: 'dish-why' }, dish.why) : null,
         h('p', { class: 'hint' }, [r.servings ? t('cook.servings', { n: r.servings }) : null, r.minutes ? t('cook.minutes', { n: r.minutes }) : null].filter(Boolean).join(' · ')),
         (r.tools || []).length ? h('p', { class: 'hint' }, t('cook.tools', { list: r.tools.join(', ') })) : null,
         pastWarn(past),
@@ -243,6 +250,8 @@ export async function render() {
     window.scrollTo(0, 0);
   };
 
-  drawMain();
+  // 홈의 '지난 추천'에서 왔으면 바로 추천 목록을 연다
+  if (sessionStorage.getItem('cookOpen') === 'dishes' && state.dishes?.length) { sessionStorage.removeItem('cookOpen'); drawDishes(state.dishes); }
+  else drawMain();
   return root;
 }

@@ -2,6 +2,7 @@
 import { h, fill } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { startRecording, toWavMany, keepScreenOn } from '../recorder.js';
+import { icon } from '../icons.js';
 
 const MAX_SECONDS = 300; // 말로 하기 최대 5분 (D41)
 
@@ -34,21 +35,29 @@ export function captureBox({ title, hint, onSubmit }) {
   albumInput.addEventListener('change', () => addPhotos(albumInput));
   const clearPhotos = () => { photos.forEach((p) => URL.revokeObjectURL(p.url)); photos = []; };
 
-  const bigButton = (icon, label, sub, onclick, primary) =>
+  // 아이콘 이름이면 선 아이콘으로 그린다 (D54)
+  const ic = (name, size) => (/^[a-z]+$/.test(name) ? icon(name, size, 'big-btn-icon') : h('span', { class: 'big-btn-icon', 'aria-hidden': 'true' }, name));
+  const bigButton = (name, label, sub, onclick, primary) =>
     h('button', { class: `big-btn${primary ? ' primary' : ''}`, onclick },
-      h('span', { class: 'big-btn-icon', 'aria-hidden': 'true' }, icon),
+      ic(name, primary ? 30 : 26),
       h('span', { class: 'big-btn-text' }, h('strong', {}, label), sub ? h('small', {}, sub) : null));
+  // 목록 한 줄 버튼: 아이콘 · 이름/설명 · › (D54 정돈된 목록)
+  const rowButton = (name, label, sub, onclick) =>
+    h('button', { class: 'row-btn', onclick },
+      icon(name, 22, 'row-ic'),
+      h('span', { class: 'row-text' }, h('strong', {}, label), sub ? h('small', {}, sub) : null),
+      icon('chevron', 18, 'row-chev'));
 
   const box = h('section', { class: 'card capture' });
 
   const drawButtons = (error) => fill(box,
     h('h2', {}, title),
     h('p', { class: 'hint' }, hint),
-    bigButton('🎥', t('capture.video'), t('capture.videoSub'), () => videoInput.click(), true),
-    h('div', { class: 'big-row three' },
-      bigButton('📷', t('capture.photo'), null, () => { drawTray(); cameraInput.click(); }),
-      bigButton('🎤', t('capture.voice'), null, record),
-      bigButton('✍️', t('capture.text'), null, () => { textBox.hidden = !textBox.hidden; if (!textBox.hidden) textArea.focus(); })
+    bigButton('video', t('capture.video'), t('capture.videoSub'), () => videoInput.click(), true),
+    h('div', { class: 'group row-group' },
+      rowButton('camera', t('capture.photo'), t('capture.photoSub'), () => { drawTray(); cameraInput.click(); }),
+      rowButton('mic', t('capture.voice'), t('capture.voiceSub'), record),
+      rowButton('pen', t('capture.text'), t('capture.textSub'), () => { textBox.hidden = !textBox.hidden; if (!textBox.hidden) textArea.focus(); })
     ),
     error ? h('p', { class: 'status error' }, error) : null,
     textBox, videoInput, cameraInput, albumInput
@@ -67,8 +76,8 @@ export function captureBox({ title, hint, onSubmit }) {
           onclick: () => { URL.revokeObjectURL(p.url); photos.splice(i, 1); drawTray(); }
         }, '×')))) : null,
       h('div', { class: 'big-row compact' },
-        bigButton('📷', t('capture.moreCamera'), null, () => cameraInput.click()),
-        bigButton('🖼️', t('capture.fromAlbum'), null, () => albumInput.click())
+        bigButton('camera', t('capture.moreCamera'), null, () => cameraInput.click()),
+        bigButton('album', t('capture.fromAlbum'), null, () => albumInput.click())
       ),
       n ? h('button', {
         class: 'btn primary wide',
@@ -144,7 +153,7 @@ export function captureBox({ title, hint, onSubmit }) {
     h('h2', {}, t('capture.pausedTitle')),
     h('p', { class: 'hint' }, t('capture.pausedHint', { time: fmt(used) })),
     used < MAX_SECONDS ? h('button', { class: 'big-btn primary', onclick: record },
-      h('span', { class: 'big-btn-icon', 'aria-hidden': 'true' }, '🎤'),
+      icon('mic', 30, 'big-btn-icon'),
       h('span', { class: 'big-btn-text' }, h('strong', {}, t('capture.resume')), h('small', {}, t('capture.resumeSub', { sec: MAX_SECONDS - used })))) : null,
     h('button', { class: 'btn primary wide', onclick: send }, t('capture.sendSoFar')),
     h('button', { class: 'btn ghost wide', onclick: () => { resetVoice(); drawButtons(); } }, t('capture.cancel'))
