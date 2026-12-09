@@ -275,3 +275,7 @@ label.review-row { cursor: pointer; }
 .review-row.dup.off .review-text { text-decoration: none; opacity: 0.6; }
 .dup-intro { background: #fff4d6; border-radius: 10px; padding: 10px 12px; }
 .timing { color: #8a7a6a; font-size: 0.82rem; margin-top: -4px; }
+/* 내 주방 이름 고치기 (D43) */
+.chip-label { cursor: pointer; }
+.chip-edit { display: flex; gap: 6px; width: 100%; align-items: center; }
+.chip-edit .chip-input { flex: 1; min-width: 0; }
