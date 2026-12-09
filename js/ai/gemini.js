@@ -119,7 +119,14 @@ export async function generate({ key, model, parts, system, language, json = fal
     clearTimeout(timer);
     signal?.removeEventListener('abort', onAbort);
   }
-  return (res.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+  const cand = res.candidates?.[0];
+  const text = (cand?.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || '').join('');
+  if (!text.trim()) {
+    // 답이 비어 있음: 안전 필터로 막혔거나(blockReason), 길이 한도로 잘렸거나(finishReason) 등
+    const why = res.promptFeedback?.blockReason || cand?.finishReason || 'EMPTY';
+    throw new GeminiError('other', `${model}: empty answer (${why})`);
+  }
+  return text;
 }
 
 // 큰 영상은 요청에 바로 담을 수 없어서(약 20MB 한도) Google 쪽에 먼저 올린 뒤 주소로 가리킨다 (Files API).
