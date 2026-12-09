@@ -118,9 +118,9 @@ export default {
     send: 'AI에게 보내기',
     trayTitle: '사진 {n}장',
     trayHint: '빼고 싶은 사진은 ×를 누르세요. 다 모았으면 아래 버튼으로 한 번에 보내요.',
-    trayEmpty: '"한 장 더 찍기"로 찍거나, 앨범에서 골라 주세요. 여러 장 모아서 한 번에 보낼 수 있어요.',
-    moreCamera: '한 장 더 찍기',
-    fromAlbum: '앨범에서 고르기',
+    trayEmpty: '"더 찍기"로 찍거나 "앨범에서" 골라 주세요. 여러 장 모아서 한 번에 보낼 수 있어요.',
+    moreCamera: '더 찍기',
+    fromAlbum: '앨범에서',
     sendPhotos: '사진 {n}장 AI에게 보내기',
     photoN: '사진 {n}',
     removePhoto: '사진 {n} 빼기'

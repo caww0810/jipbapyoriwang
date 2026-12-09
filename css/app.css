@@ -263,6 +263,6 @@ label.review-row { cursor: pointer; }
   background: rgba(0,0,0,0.6); color: #fff; font-size: 1.2rem; line-height: 1; cursor: pointer; }
 .capture .btn.wide + .btn.wide { margin-top: 8px; }
 .capture .big-row + .btn { margin-top: 12px; }
-.big-row.compact .big-btn { flex-direction: row; min-height: 60px; padding: 10px; gap: 6px; }
+.big-row.compact .big-btn { flex-direction: row; justify-content: center; min-height: 60px; padding: 10px; gap: 8px; min-width: 0; }
 .big-row.compact .big-btn-icon { font-size: 1.4rem; }
 .big-row.compact .big-btn-text strong { font-size: 0.98rem; white-space: nowrap; }
