@@ -1,6 +1,6 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-9';
+export const VERSION = 'cook-10';
 
 // 한 번에 추천하는 요리 수 (D48에서 2개 → D51에서 6개)
 export const COUNT = 6;
@@ -59,8 +59,9 @@ JSON: {"dishes":[{"name":string,"cuisine":string,"type":string,"why":string (한
 export function recipe({ ctx, dish }) {
   return `${ctx}
 
-"${dish.name}" 레시피를 써 주세요.${dish.why ? ` (추천 이유: ${dish.why})` : ''}${(dish.swaps || []).length ? ` 대체: ${dish.swaps.join(', ')}.` : ''}${(dish.optional || []).length ? ` 빼도 됨: ${dish.optional.join(', ')}.` : ''} 대체·생략한 재료는 재료 목록에서 가진 것으로 바꿔 적고, substitutes에 무엇을 무엇으로 바꿨는지 적어 주세요.
-JSON: {"title":string,"servings":number,"minutes":number,"tools":[string] (쓸 조리 도구, 가진 것 중에서),"ingredients":[{"name":string,"amount":string,"have":boolean}],"steps":[string] (각 단계에 재료 양 괄호, 불 세기),"tips":[string],"substitutes":[string] (없는 재료 대신 쓸 것)}`;
+"${dish.name}" 레시피를 써 주세요.${dish.why ? ` (추천 이유: ${dish.why})` : ''}${(dish.swaps || []).length ? ` 대체: ${dish.swaps.join(', ')}.` : ''}${(dish.optional || []).length ? ` 빼도 됨: ${dish.optional.join(', ')}.` : ''} 지어내지 말고, 널리 알려진 정통 레시피(유명 요리책·요리 사이트에 실린 기본 방식)의 재료 비율과 순서를 따르세요. 인터넷 검색을 쓸 수 있으면 실제 레시피 몇 개를 찾아 비교해 공통된 방식으로 쓰세요. 대체·생략한 재료는 재료 목록에서 가진 것으로 바꿔 적고, substitutes에 무엇을 무엇으로 바꿨는지 적어 주세요.
+JSON: {"title":string,"servings":number,"minutes":number,"tools":[string] (쓸 조리 도구, 가진 것 중에서),"ingredients":[{"name":string,"amount":string,"have":boolean}],"steps":[string] (각 단계에 재료 양 괄호, 불 세기),"tips":[string],"substitutes":[string] (없는 재료 대신 쓸 것)}
+JSON만 답하세요(앞뒤 설명 없이).`;
 }
 
 export function revise({ ctx, recipe: r, request }) {

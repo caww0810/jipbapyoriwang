@@ -80,11 +80,11 @@ export async function render() {
     list: list.map((x) => t('cook.pastItem', { name: x.name, n: -itemDays(x) })).join(', ')
   })) : null;
 
-  const ask = async (firstText, instruction, onDone, retry) => {
+  const ask = async (firstText, instruction, onDone, retry, opts = {}) => {
     const panel = workingPanel({ firstText, onCancel: drawMain, input: 'text' });
     fill(root, panel.el);
     try {
-      const result = await analyze({ system: prompt.SYSTEM, instruction, onStatus: panel.update, signal: panel.signal });
+      const result = await analyze({ system: prompt.SYSTEM, instruction, onStatus: panel.update, signal: panel.signal, search: !!opts.search });
       if (!panel.signal.aborted) onDone(result);
     } catch (e) {
       if (e.kind !== 'cancelled') drawError(e, retry);
@@ -202,7 +202,26 @@ export async function render() {
     return ask(t('cook.thinkingRecipe', { name: dish.name }),
       prompt.recipe({ ctx: ctx(), dish }),
       (r) => { keep(dish, r, 1); drawRecipe(r, { dish }); },
-      () => openRecipe(dish));
+      () => openRecipe(dish), { search: true });
+  };
+
+  // 레시피 끝: 참고한 웹 레시피(출처)와, 직접 비교해 볼 검색 링크 (D56)
+  const sourcesBlock = (r, name) => {
+    const src = (Array.isArray(r.sources) ? r.sources : []).filter((x) => x && x.uri);
+    const q = encodeURIComponent(name || r.title || '');
+    const suggest = r.searchSuggest ? h('div', { class: 'search-suggest' }) : null;
+    if (suggest) suggest.attachShadow({ mode: 'open' }).innerHTML = r.searchSuggest; // Google이 꼭 보여 달라는 검색 추천 (모양 그대로)
+    return [
+      h('h3', {}, t('cook.sourcesTitle')),
+      src.length
+        ? h('ol', { class: 'source-list' }, src.map((x) => h('li', {}, h('a', { href: x.uri, target: '_blank', rel: 'noopener' }, x.title || x.uri))))
+        : h('p', { class: 'hint' }, t('cook.sourcesNone')),
+      suggest,
+      h('p', { class: 'hint compare-title' }, t('cook.compareTitle')),
+      h('div', { class: 'compare-row' },
+        h('a', { class: 'btn ghost', href: `https://www.10000recipe.com/recipe/list.html?q=${q}`, target: '_blank', rel: 'noopener' }, t('cook.compare10000')),
+        h('a', { class: 'btn ghost', href: `https://www.youtube.com/results?search_query=${q}%20%EB%A0%88%EC%8B%9C%ED%94%BC`, target: '_blank', rel: 'noopener' }, t('cook.compareYoutube')))
+    ];
   };
 
   const drawRecipe = (r, { dish, savedId, round = 1 } = {}) => {
@@ -211,7 +230,7 @@ export async function render() {
       const req = request.value.trim();
       if (!req) { request.focus(); return; }
       ask(t('cook.thinkingRevise'), prompt.revise({ ctx: ctx(), recipe: r, request: req }),
-        (nr) => { if (dish && !savedId) keep(dish, nr, round + 1); drawRecipe(nr, { dish, round: round + 1 }); }, revise);
+        (nr) => { if (r.sources && !nr.sources) { nr.sources = r.sources; nr.searchSuggest = r.searchSuggest; } if (dish && !savedId) keep(dish, nr, round + 1); drawRecipe(nr, { dish, round: round + 1 }); }, revise);
     };
     const ings = (Array.isArray(r.ingredients) ? r.ingredients : [])
       .map((x) => (x && x.have === false && alwaysHave(x.name) ? { ...x, have: true } : x)).filter(Boolean);
@@ -233,7 +252,8 @@ export async function render() {
         h('h3', {}, t('cook.steps')),
         h('ol', { class: 'step-list' }, steps.map((s) => h('li', {}, String(s).replace(/^\s*\d+[.)]\s*/, '')))),
         (r.substitutes || []).length ? [h('h3', {}, t('cook.substitutes')), h('ul', { class: 'tip-list' }, r.substitutes.map((x) => h('li', {}, x)))] : null,
-        (r.tips || []).length ? [h('h3', {}, t('cook.tips')), h('ul', { class: 'tip-list' }, r.tips.map((x) => h('li', {}, x)))] : null
+        (r.tips || []).length ? [h('h3', {}, t('cook.tips')), h('ul', { class: 'tip-list' }, r.tips.map((x) => h('li', {}, x)))] : null,
+        sourcesBlock(r, dish?.name)
       ),
       h('section', { class: 'card' },
         h('h2', {}, t('cook.reviseTitle')),

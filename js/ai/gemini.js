@@ -101,15 +101,18 @@ export function thinkingFor(model) {
   return {};
 }
 
-export async function generate({ key, model, parts, system, language, json = false, signal, timeoutMs = 120000, useThinking = true }) {
+// search=true: Google 검색으로 실제 웹 레시피를 찾아 보고 답한다 (D56). 이때는 JSON 모드를 함께 못 써서 글로 받고,
+// 찾아본 웹 페이지(출처)와 Google이 꼭 보여 달라는 '검색 추천' 조각을 함께 돌려준다.
+export async function generate({ key, model, parts, system, language, json = false, signal, timeoutMs = 120000, useThinking = true, search = false }) {
   const systemText = [system, language && `Always respond in ${language}.`].filter(Boolean).join('\n\n');
   const body = {
     contents: [{ role: 'user', parts }],
     ...(systemText && { systemInstruction: { parts: [{ text: systemText }] } }),
     generationConfig: {
-      ...(json && { responseMimeType: 'application/json' }),
+      ...(json && !search && { responseMimeType: 'application/json' }),
       ...(useThinking && thinkingFor(model))
-    }
+    },
+    ...(search && { tools: [{ google_search: {} }] })
   };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
@@ -128,7 +131,7 @@ export async function generate({ key, model, parts, system, language, json = fal
     if (useThinking && e.kind === 'other' && /thinking/i.test(e.message)) {
       clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
-      return generate({ key, model, parts, system, language, json, signal, timeoutMs, useThinking: false });
+      return generate({ key, model, parts, system, language, json, signal, timeoutMs, useThinking: false, search });
     }
     throw e;
   } finally {
@@ -141,6 +144,12 @@ export async function generate({ key, model, parts, system, language, json = fal
     // 답이 비어 있음: 안전 필터로 막혔거나(blockReason), 길이 한도로 잘렸거나(finishReason) 등
     const why = res.promptFeedback?.blockReason || cand?.finishReason || 'EMPTY';
     throw new GeminiError('other', `${model}: empty answer (${why})`);
+  }
+  if (search) {
+    const g = cand.groundingMetadata || {};
+    const sources = (g.groundingChunks || []).map((c) => c.web).filter((w) => w && w.uri)
+      .map((w) => ({ title: String(w.title || '').trim(), uri: w.uri }));
+    return { text, sources, suggest: g.searchEntryPoint?.renderedContent || '' };
   }
   return text;
 }

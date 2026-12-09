@@ -392,3 +392,11 @@ label.review-row { cursor: pointer; }
 details.tips { margin: 16px 6px; }
 details.tips summary { color: var(--muted); font-weight: 700; font-size: .9rem; cursor: pointer; }
 .tile .w.swap { color: #3A6EA5; }
+
+/* D56: 레시피 출처와 비교 링크 */
+.source-list { margin: 4px 0 8px; padding-left: 20px; font-size: 14px; }
+.source-list a { color: #3A6EA5; word-break: break-all; }
+.search-suggest { margin: 8px 0; }
+.compare-title { margin: 10px 0 6px; }
+.compare-row { display: flex; gap: 8px; }
+.compare-row .btn { flex: 1; display: flex; align-items: center; justify-content: center; text-decoration: none; }
