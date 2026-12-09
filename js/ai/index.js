@@ -9,6 +9,17 @@ export { GeminiError as AIError };
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 설정을 다시 읽어서 일부만 바꾼다 (동시에 여러 묶음이 돌 때 서로 덮어쓰지 않게)
+async function patchApp(change) {
+  try { await setSetting('app', { ...(await getSetting('app', DEFAULT_SETTINGS)), ...change }); } catch (_) { /* 기록 실패는 무시 */ }
+}
+
+// 한 버전이 이 시간 안에 답하지 않으면 기다리지 않고 다음 버전으로 (D39).
+// 사진·글·말은 보통 10~20초면 되므로 35초, 영상은 90초. 마지막 버전은 2분까지 기다린다.
+const QUICK_MS = { video: 90000, other: 35000 };
+// 붐빌 때 빨리 답한 버전은 1시간 동안 먼저 쓴다 (D39)
+const PREFER_MS = 60 * 60 * 1000;
+
 // 사진·영상 파일과 글을 함께 보내고, JSON 결과를 받아 객체로 돌려준다.
 // Google 쪽이 붐비면(503) 기다리지 않고 바로 다른 AI 버전으로 넘어간다.
 // 모든 버전이 붐비면 3초 쉬고 처음 버전으로 마지막 한 번 더 한다 (D20, D31).
@@ -39,11 +50,14 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
       const fresh = rankModels(await listModels(s.geminiKey)).filter((m) => !blocked.has(m));
       models = [...new Set([...models, ...fresh])].slice(0, 5);
       if (!models.includes(s.geminiModel) && models.length) {
-        await setSetting('app', { ...s, geminiModel: models[0], geminiFallbacks: models.slice(1) }).catch(() => {});
+        await patchApp({ geminiModel: models[0], geminiFallbacks: models.slice(1) });
       }
     } catch (_) { /* 목록을 못 받아도 있는 것으로 진행 */ }
   }
   if (!models.length) throw new GeminiError('nomodel', 'no usable model');
+  const pref = s.preferredModel;
+  if (pref && pref.until > Date.now() && models.includes(pref.id)) models = [pref.id, ...models.filter((m) => m !== pref.id)];
+  const quickMs = files.some((f) => f.type.startsWith('video/')) ? QUICK_MS.video : QUICK_MS.other;
   const plan = models.map((model, i) => ({ model, step: i === 0 ? 'thinking' : 'switch', n: i + 1 }));
   plan.push({ model: models[0], step: 'lastTry', n: models.length + 1 });
   let lastError;
@@ -60,8 +74,11 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
     }
     const tt = Date.now();
     try {
-      const raw = await generate({ key: s.geminiKey, model: p.model, parts, system, language: aiLanguageName(), json: true, signal });
+      const isLast = p.n >= models.length; // 마지막 버전(과 마지막 재시도)은 충분히 기다린다
+      const raw = await generate({ key: s.geminiKey, model: p.model, parts, system, language: aiLanguageName(), json: true, signal, timeoutMs: isLast ? 120000 : quickMs });
       stats.tries.push({ model: p.model, ms: Date.now() - tt, ok: true });
+      if (stats.tries.length > 1 && p.model !== models[0]) await patchApp({ preferredModel: { id: p.model, until: Date.now() + PREFER_MS } });
+      else if (p.model === pref?.id) await patchApp({ preferredModel: { id: p.model, until: Date.now() + PREFER_MS } });
       stats.model = p.model;
       stats.aiMs = Date.now() - t0 - stats.uploadMs;
       stats.totalMs = Date.now() - t0;
@@ -72,7 +89,7 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
       if (e.kind === 'unavailable') {
         // Google이 이 버전을 더는 못 쓰게 함 → 기억해 두고 다음부터 건너뜀
         blocked.add(p.model);
-        await setSetting('app', { ...s, blockedModels: [...blocked] }).catch(() => {});
+        await patchApp({ blockedModels: [...blocked] });
         continue;
       }
       if (e.kind === 'busy' || e.kind === 'quota' || e.kind === 'timeout') {

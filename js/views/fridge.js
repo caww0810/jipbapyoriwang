@@ -9,15 +9,62 @@ import { DEFAULT_KITCHEN } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
+import { sameKey } from '../names.js';
 
 const STORAGES = ['fridge', 'freezer', 'room'];
-const KITCHEN_GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
-// 같은 재료인지 볼 때: 띄어쓰기·괄호 속 설명·대소문자를 무시 ("양배추 (채 썬 것)" = "양배추") (D37)
-const sameKey = (name) => String(name || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '').toLowerCase();
+// 내 주방에는 닳지 않는 것만 (D40). 양념·소스·오일은 재료처럼 재고로.
+const KITCHEN_GROUPS = ['tools', 'measures', 'avoid'];
+const KINDS = ['ingredient', 'dish', 'seasoning'];
 const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).trim());
 
 export async function render() {
   const root = h('div', {});
+
+  // 사진이 많으면 3장씩 나눠 동시에 보내고 결과를 합친다 (D38). 한 번에 9장보다 3장씩 3번이 훨씬 빨리 끝난다.
+  const BATCH = 3;
+  const analyzeBatches = async (files, text, panel, stats) => {
+    const groups = [];
+    for (let i = 0; i < files.length; i += BATCH) groups.push(files.slice(i, i + BATCH));
+    let done = 0;
+    const show = () => panel.update('batch', { done, total: groups.length, photos: files.length });
+    show();
+    const t0 = Date.now();
+    const results = await Promise.allSettled(groups.map(async (g, i) => {
+      const st = {};
+      const r = await analyze({
+        system: prompt.system(today()), instruction: prompt.INSTRUCTION, files: g, text: i === 0 ? text : '',
+        // 묶음마다 '붐벼서 바꾸는 중' 같은 소식은 그대로 보여 주고, 나머지는 묶음 진행률로
+        onStatus: (kind, info) => (kind === 'switch' || kind === 'lastTry' ? panel.update(kind, info) : show()),
+        signal: panel.signal, stats: st
+      });
+      done++; show();
+      return { r, st };
+    }));
+    const ok = results.filter((x) => x.status === 'fulfilled').map((x) => x.value);
+    if (!ok.length) throw results[0].reason;
+    const merged = { items: [] };
+    const seen = new Set();
+    for (const { r } of ok) {
+      for (const it of Array.isArray(r.items) ? r.items : []) {
+        const k = sameKey(it?.name) + '|' + (it?.storage || '');
+        if (!it || seen.has(k)) continue; // 두 사진에 같은 것이 찍혀도 한 번만
+        seen.add(k); merged.items.push(it);
+      }
+      for (const key of [...KITCHEN_GROUPS, 'pantry']) merged[key] = [...(merged[key] || []), ...(Array.isArray(r[key]) ? r[key] : [])];
+    }
+    const sts = ok.map((x) => x.st);
+    Object.assign(stats, {
+      model: [...new Set(sts.map((x) => x.model))].join(', '),
+      mb: Math.round(files.reduce((a, f) => a + f.size, 0) / 104857.6) / 10,
+      uploadMs: Math.max(...sts.map((x) => x.uploadMs || 0)),
+      aiMs: Math.max(...sts.map((x) => x.aiMs || 0)),
+      totalMs: Date.now() - t0,
+      tries: sts.flatMap((x) => x.tries || []),
+      batches: groups.length,
+      failedPhotos: results.reduce((a, x, i) => a + (x.status === 'rejected' ? groups[i].length : 0), 0)
+    });
+    return merged;
+  };
 
   // 보내던 것 이어 하기 (D33): 아이폰은 앱을 나가면 보내던 요청을 끊거나 앱을 다시 시작한다.
   // 그래서 보내기 전에 사진·영상·글을 기기에 잠시 보관해 두고, 결과를 저장하거나 지우면 없앤다.
@@ -76,18 +123,22 @@ export async function render() {
     files = await savePending(files, text);
     const stats = {};
     try {
-      const result = await analyze({
-        system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
-        onStatus: panel.update, signal: panel.signal, stats
-      });
-      const items = (Array.isArray(result.items) ? result.items : [])
+      const result = input === 'photo' && files.length > BATCH
+        ? await analyzeBatches(files, text, panel, stats)
+        : await analyze({
+          system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
+          onStatus: panel.update, signal: panel.signal, stats
+        });
+      // 예전 지시문처럼 양념을 pantry로 따로 주면 재고(양념)로 바꿔 넣는다 (D40)
+      const pantryItems = cleanList(result.pantry).map((name) => ({ name, kind: 'seasoning', storage: 'room', expirySource: 'estimated' }));
+      const items = [...(Array.isArray(result.items) ? result.items : []), ...pantryItems]
         .filter((x) => x && !isNull(x.name))
         .map((x) => ({
           name: String(x.name).trim(),
           quantity: isNull(x.quantity) ? '' : String(x.quantity),
           grams: typeof x.grams === 'number' ? x.grams : null,
-          kind: x.kind === 'dish' ? 'dish' : 'ingredient',
-          storage: STORAGES.includes(x.storage) ? x.storage : 'fridge',
+          kind: KINDS.includes(x.kind) ? x.kind : 'ingredient',
+          storage: STORAGES.includes(x.storage) ? x.storage : x.kind === 'seasoning' ? 'room' : 'fridge',
           expiry: isNull(x.expiry) ? '' : String(x.expiry).slice(0, 10),
           expirySource: ['said', 'label', 'estimated'].includes(x.expirySource) ? x.expirySource : 'estimated',
           source: x.source === 'received' ? 'received' : x.source === 'bought' ? 'bought' : null,
@@ -130,6 +181,19 @@ export async function render() {
     ));
   };
 
+  // 걸린 시간 한 줄 (D38): 어디서 느렸는지 보이게. 예) 85초 걸림 · 올리기 2초 · AI 83초 · 붐벼서 버전 바꿈 1번
+  const timingLine = (st) => {
+    if (!st?.totalMs) return null;
+    const sec = (ms) => Math.round((ms || 0) / 1000);
+    const switched = (st.tries || []).filter((x) => x.kind).length;
+    const parts = [t('fridge.took', { sec: sec(st.totalMs) })];
+    if (st.uploadMs > 1500) parts.push(t('fridge.tookUpload', { sec: sec(st.uploadMs) }));
+    parts.push(t('fridge.tookAI', { sec: sec(st.aiMs) }));
+    if (st.batches) parts.push(t('fridge.tookBatches', { n: st.batches }));
+    if (switched) parts.push(t('fridge.tookSwitched', { n: switched }));
+    return h('p', { class: 'hint pad timing' }, parts.join(' · '));
+  };
+
   // 확인·수정 화면
   const drawReview = async (items, gear, meta) => {
     const found = items.map((x) => x.name);
@@ -162,7 +226,7 @@ export async function render() {
         const e = expiry.value ? `${expiry.value.slice(5).replace('-', '/')}${expiry.value === item.expiry ? ` ${t(`expirySource.${item.expirySource}`)}` : ''}` : t('inventory.noDate');
         sub.textContent = [
           qty.value, t(`storage.${storage.value}`), e,
-          item.kind === 'dish' ? t('fridge.dish') : null,
+          item.kind === 'dish' ? t('fridge.dish') : item.kind === 'seasoning' ? t('fridge.seasoning') : null,
           item.source === 'received' ? t('fridge.received', { giver: item.giver || '' }).trim() : null,
           low ? t('fridge.unsure') : null
         ].filter(Boolean).join(' · ');
@@ -206,6 +270,8 @@ export async function render() {
     fill(root, 
       h('p', { class: 'intro' }, items.length || gear.length ? t('fridge.reviewIntro2', { foods: items.length, gear: gear.length }) : t('fridge.reviewNone')),
       dupCount ? h('p', { class: 'intro dup-intro' }, t('fridge.dupIntro', { n: dupCount })) : null,
+      meta?.stats?.failedPhotos ? h('p', { class: 'intro dup-intro' }, t('fridge.someFailed', { n: meta.stats.failedPhotos })) : null,
+      timingLine(meta?.stats),
       items.length ? h('h2', { class: 'list-title' }, t('fridge.foodsTitle', { count: items.length })) : null,
       items.length ? list : null,
       h('button', {

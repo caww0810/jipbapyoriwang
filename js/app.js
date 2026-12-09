@@ -3,6 +3,7 @@ import { h } from './ui.js';
 import { t, setLanguage } from './i18n/index.js';
 import { getSetting, requestPersistence } from './store.js';
 import { DEFAULT_SETTINGS } from './defaults.js';
+import { movePantryToInventory } from './migrate.js';
 import * as placeholder from './views/placeholder.js';
 import * as kitchen from './views/kitchen.js';
 import * as settings from './views/settings.js';
@@ -46,6 +47,7 @@ async function start() {
   window.__jipbapStarted = true; // index.html의 '시작 확인'이 이걸 본다
   const s = await getSetting('app', DEFAULT_SETTINGS);
   await setLanguage(s.language);
+  try { await movePantryToInventory(); } catch (_) { /* 옮기기에 실패해도 앱은 그대로 연다 */ }
   window.addEventListener('hashchange', show);
   await show();
   requestPersistence();
