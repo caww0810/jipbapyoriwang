@@ -44,8 +44,11 @@ export async function render({ rerender }) {
     status.textContent = t('settings.checking');
     try {
       models = await listModels(s.geminiKey);
-      if (!models.some((m) => m.id === s.geminiModel)) s.geminiModel = pickDefaultModel(models);
-      s.geminiFallbacks = rankModels(models).filter((id) => id !== s.geminiModel).slice(0, 4);
+      // Google이 막은 버전(D35)은 고르지 않는다
+      let usable = models.filter((m) => !(s.blockedModels || []).includes(m.id));
+      if (!usable.length) { s.blockedModels = []; usable = models; } // 다 막혔다면 기록을 비우고 새로 시작
+      if (!usable.some((m) => m.id === s.geminiModel)) s.geminiModel = pickDefaultModel(usable);
+      s.geminiFallbacks = rankModels(usable).filter((id) => id !== s.geminiModel).slice(0, 4);
       await save(); fillModels();
       status.className = 'status ok';
       status.textContent = t('settings.keyReady');

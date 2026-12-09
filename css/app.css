@@ -269,3 +269,4 @@ label.review-row { cursor: pointer; }
 .card.resume { border: 2px solid #e0a84a; background: #fff8ea; }
 .card.resume .btn + .btn { margin-top: 8px; }
 .stay-here { font-size: 0.88rem; max-width: 320px; margin: 4px auto 0; }
+.err-detail { font-size: 0.8rem; color: var(--muted, #888); margin: 4px 0 8px; word-break: break-all; }

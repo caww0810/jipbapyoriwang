@@ -5,7 +5,7 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta';
 export class GeminiError extends Error {
   constructor(kind, message) {
     super(message);
-    this.kind = kind; // 'nokey' | 'badkey' | 'offline' | 'busy'(Google 쪽 붐빔) | 'quota'(사용 한도) | 'toobig' | 'other'
+    this.kind = kind; // 'unavailable'(이 버전은 못 씀) | 'nomodel'(쓸 버전이 없음) | 'nokey' | 'badkey' | 'offline' | 'busy'(Google 쪽 붐빔) | 'quota'(사용 한도) | 'toobig' | 'other'
   }
 }
 
@@ -26,6 +26,7 @@ async function call(path, key, options = {}) {
     const msg = body?.error?.message || `HTTP ${res.status}`;
     const bad = res.status === 400 && /api key/i.test(msg) || res.status === 401 || res.status === 403;
     const kind = bad ? 'badkey'
+      : /no longer available|not found|not supported|deprecated|is not available/i.test(msg) && res.status < 500 ? 'unavailable' // 이 AI 버전은 못 씀
       : res.status === 429 ? 'quota'
       : res.status >= 500 ? 'busy' // 503 "high demand / spikes in demand": Google 서버가 붐빔
       : 'other';
