@@ -15,6 +15,7 @@ async function call(path, key, options = {}) {
   try {
     res = await fetch(`${BASE}${path}`, {
       ...options,
+      signal: options.signal,
       headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json', ...(options.headers || {}) }
     });
   } catch (e) {
@@ -73,28 +74,44 @@ export function pickDefaultModel(models) {
 
 // 다음 단계(재료 인식·추천·레시피)에서 쓸 공통 호출. parts에는 글·사진·영상 조각이 들어간다.
 // language는 i18n의 aiLanguageName() 값 (D10: AI 답변 언어도 설정을 따른다).
-export async function generate({ key, model, parts, system, language, json = false }) {
+// timeoutMs 안에 답이 없으면 'timeout' 으로 끝낸다 (그러면 다른 AI 버전으로 넘어감).
+export async function generate({ key, model, parts, system, language, json = false, signal, timeoutMs = 120000 }) {
   const systemText = [system, language && `Always respond in ${language}.`].filter(Boolean).join('\n\n');
   const body = {
     contents: [{ role: 'user', parts }],
     ...(systemText && { systemInstruction: { parts: [{ text: systemText }] } }),
     ...(json && { generationConfig: { responseMimeType: 'application/json' } })
   };
-  const res = await call(`/models/${encodeURIComponent(model)}:generateContent`, key, {
-    method: 'POST',
-    body: JSON.stringify(body)
-  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort('timeout'), timeoutMs);
+  const onAbort = () => ctrl.abort('cancelled');
+  signal?.addEventListener('abort', onAbort);
+  let res;
+  try {
+    res = await call(`/models/${encodeURIComponent(model)}:generateContent`, key, {
+      method: 'POST',
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+  } catch (e) {
+    if (ctrl.signal.aborted) throw new GeminiError(signal?.aborted ? 'cancelled' : 'timeout', 'aborted');
+    throw e;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  }
   return (res.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 }
 
 // 큰 영상은 요청에 바로 담을 수 없어서(약 20MB 한도) Google 쪽에 먼저 올린 뒤 주소로 가리킨다 (Files API).
 // 올린 파일은 Google이 48시간 뒤 자동으로 지운다.
-export async function uploadFile(key, blob, mimeType) {
+export async function uploadFile(key, blob, mimeType, onProgress = () => {}, signal) {
   if (!key) throw new GeminiError('nokey', 'no key');
   let start;
   try {
     start = await fetch(`${BASE.replace('/v1beta', '/upload/v1beta')}/files`, {
       method: 'POST',
+      signal,
       headers: {
         'x-goog-api-key': key,
         'X-Goog-Upload-Protocol': 'resumable',
@@ -106,7 +123,7 @@ export async function uploadFile(key, blob, mimeType) {
       body: JSON.stringify({ file: { display_name: 'jipbapyoriwang-upload' } })
     });
   } catch (e) {
-    throw new GeminiError('offline', e.message);
+    throw new GeminiError(signal?.aborted ? 'cancelled' : 'offline', e.message);
   }
   if (!start.ok) {
     const body = await start.json().catch(() => ({}));
@@ -115,14 +132,25 @@ export async function uploadFile(key, blob, mimeType) {
   }
   const uploadUrl = start.headers.get('x-goog-upload-url');
   if (!uploadUrl) throw new GeminiError('toobig', 'upload url not readable');
-  const done = await fetch(uploadUrl, {
-    method: 'POST',
-    headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
-    body: blob
-  }).then((r) => r.json());
+
+  // 올리는 진행률을 보여 주려고 XMLHttpRequest를 쓴다 (fetch는 올리는 진행률을 알려 주지 않음).
+  const done = await new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', uploadUrl);
+    xhr.setRequestHeader('X-Goog-Upload-Offset', '0');
+    xhr.setRequestHeader('X-Goog-Upload-Command', 'upload, finalize');
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress('upload', { pct: Math.round((e.loaded / e.total) * 100), mb: Math.round(blob.size / 1048576) }); };
+    xhr.onload = () => { try { resolve(JSON.parse(xhr.responseText)); } catch (err) { reject(new GeminiError('other', 'upload failed')); } };
+    xhr.onerror = () => reject(new GeminiError('offline', 'upload failed'));
+    xhr.onabort = () => reject(new GeminiError('cancelled', 'cancelled'));
+    signal?.addEventListener('abort', () => xhr.abort());
+    xhr.send(blob);
+  });
   let file = done.file;
   // 영상은 Google 쪽에서 읽을 준비가 끝날 때까지 몇 초 걸린다.
-  for (let i = 0; i < 60 && file && file.state === 'PROCESSING'; i++) {
+  onProgress('preparing', {});
+  for (let i = 0; i < 90 && file && file.state === 'PROCESSING'; i++) {
+    if (signal?.aborted) throw new GeminiError('cancelled', 'cancelled');
     await new Promise((r) => setTimeout(r, 2000));
     file = await call(`/${file.name}`, key);
   }

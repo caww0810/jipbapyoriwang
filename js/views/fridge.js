@@ -1,15 +1,17 @@
-// 냉장고 탭: 영상·사진(냉장고, 영수증)·글로 재료 넣기 → AI가 찾은 목록 확인·수정 → 재고에 저장.
+// 넣기 탭: 영상·사진(냉장고, 주방, 영수증)·말·글로 넣기 → AI가 재료와 도구·양념으로 나눔 → 확인·수정 → 재료는 재고, 도구·양념은 내 주방에 저장 (D26).
 import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { captureBox } from './capture.js';
-import { analyze } from '../ai/index.js';
-import { getAll, put, newId, getSetting } from '../store.js';
-import { DEFAULT_SETTINGS } from '../defaults.js';
+import { workingPanel } from './working.js';
+import { analyze, cleanList } from '../ai/index.js';
+import { getAll, put, newId, getSetting, setSetting } from '../store.js';
+import { DEFAULT_SETTINGS, DEFAULT_KITCHEN } from '../defaults.js';
 import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
 
 const STORAGES = ['fridge', 'freezer', 'room'];
+const KITCHEN_GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
 const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).trim());
 
 export async function render() {
@@ -22,12 +24,13 @@ export async function render() {
 
   const run = async ({ files, text }) => {
     const isVideo = files.some((f) => f.type.startsWith('video/'));
-    const msg = h('p', {}, t(isVideo ? 'fridge.workingVideo' : 'fridge.working'));
-    fill(root, h('div', { class: 'working' }, h('div', { class: 'spinner', 'aria-hidden': 'true' }), msg));
+    const isVoice = files.some((f) => f.type.startsWith('audio/'));
+    const panel = workingPanel({ firstText: t(isVideo ? 'fridge.workingVideo' : isVoice ? 'fridge.workingVoice' : 'fridge.working'), onCancel: drawMain });
+    fill(root, panel.el);
     try {
       const result = await analyze({
         system: prompt.system(today()), instruction: prompt.INSTRUCTION, files, text,
-        onStatus: () => { msg.textContent = t('ai.retrying'); }
+        onStatus: panel.update, signal: panel.signal
       });
       const items = (Array.isArray(result.items) ? result.items : [])
         .filter((x) => x && !isNull(x.name))
@@ -45,15 +48,22 @@ export async function render() {
           confidence: typeof x.confidence === 'number' ? x.confidence : null,
           fromAI: true
         }));
+      const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
+      const gear = KITCHEN_GROUPS.flatMap((key) => cleanList(result[key])
+        .filter((name) => !kitchen[key].includes(name))
+        .map((name) => ({ key, name })));
       const engine = await getSetting('app', DEFAULT_SETTINGS);
-      drawReview(items, { input: isVideo ? 'video' : files.length ? 'photo' : 'text', model: engine.geminiModel });
+      if (panel.signal.aborted) return;
+      drawReview(items, gear, { input: isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text', model: engine.geminiModel });
     } catch (e) {
-      drawError(e);
+      if (e.kind !== 'cancelled') drawError(e);
+    } finally {
+      panel.stop();
     }
   };
 
   const drawError = (e) => {
-    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota' };
+    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout' };
     fill(root, h('div', { class: 'working' },
       h('p', { class: 'status error' }, map[e.kind] ? t(map[e.kind]) : t('ai.fail', { message: e.message })),
       e.kind === 'nokey' || e.kind === 'badkey' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings')) : null,
@@ -62,52 +72,85 @@ export async function render() {
   };
 
   // 확인·수정 화면
-  const drawReview = (items, meta) => {
+  const drawReview = (items, gear, meta) => {
     const found = items.map((x) => x.name);
     const rows = [];
     const list = h('div', { class: 'review-list' });
 
-    const addRow = (item) => {
-      const check = h('input', { type: 'checkbox', checked: true, 'aria-label': t('fridge.include') });
+    const saveBtn = h('button', { class: 'btn primary wide sticky-save', onclick: () => saveAll(rows, found, meta, gearRef) });
+    let gearRef = [];
+    const updateCount = () => { saveBtn.textContent = t('fridge.saveCount', { count: rows.filter((r) => r.check.checked).length + gearRef.filter((g) => g.box.checked).length }); };
+
+    // 한 줄 요약: [체크] 이름 / 양 · 보관 · 소비기한(출처)  [고치기]. 누르면 아래에 고치는 칸이 펼쳐진다.
+    const addRow = (item, open = false) => {
+      const low = item.confidence != null && item.confidence < 0.6;
+      const check = h('input', { type: 'checkbox', checked: true, 'aria-label': t('fridge.include'), onchange: () => { row.classList.toggle('off', !check.checked); updateCount(); } });
       const name = h('input', { class: 'input', value: item.name, placeholder: t('fridge.name') });
       const qty = h('input', { class: 'input', value: item.quantity, placeholder: t('fridge.quantity') });
       const storage = h('select', { class: 'input' }, STORAGES.map((s) => h('option', { value: s, selected: s === item.storage }, t(`storage.${s}`))));
-      const expiry = h('input', { class: 'input', type: 'date', value: item.expiry });
-      const tags = [
-        item.kind === 'dish' ? t('fridge.dish') : null,
-        item.source === 'received' ? t('fridge.received', { giver: item.giver || '' }).trim() : null,
-        item.source === 'bought' ? t('fridge.bought') : null,
-        item.expiry ? t(`expirySource.${item.expirySource}`) : null,
-        item.confidence != null && item.confidence < 0.6 ? t('fridge.unsure') : null
-      ].filter(Boolean);
-      const row = h('div', { class: `review-item${item.confidence != null && item.confidence < 0.6 ? ' low' : ''}` },
-        h('div', { class: 'review-top' }, check, name),
-        h('div', { class: 'review-grid' },
-          h('label', {}, h('span', {}, t('fridge.quantity')), qty),
-          h('label', {}, h('span', {}, t('fridge.storage')), storage),
-          h('label', { class: 'span2' }, h('span', {}, t('fridge.expiry')), expiry)
-        ),
-        tags.length ? h('div', { class: 'tags' }, tags.map((x) => h('span', { class: 'tag' }, x))) : null
+      const expiry = h('input', { class: 'input date', type: 'date', value: item.expiry });
+      const title = h('strong', {});
+      const sub = h('small', {});
+      const refresh = () => {
+        title.textContent = name.value || t('fridge.name');
+        const e = expiry.value ? `${expiry.value.slice(5).replace('-', '/')}${expiry.value === item.expiry ? ` ${t(`expirySource.${item.expirySource}`)}` : ''}` : t('inventory.noDate');
+        sub.textContent = [
+          qty.value, t(`storage.${storage.value}`), e,
+          item.kind === 'dish' ? t('fridge.dish') : null,
+          item.source === 'received' ? t('fridge.received', { giver: item.giver || '' }).trim() : null,
+          low ? t('fridge.unsure') : null
+        ].filter(Boolean).join(' · ');
+      };
+      [name, qty, storage, expiry].forEach((el) => el.addEventListener('input', refresh));
+      storage.addEventListener('change', refresh);
+      const editor = h('div', { class: 'row-editor', hidden: !open },
+        h('label', { class: 'span2' }, h('span', {}, t('fridge.name')), name),
+        h('label', {}, h('span', {}, t('fridge.quantity')), qty),
+        h('label', {}, h('span', {}, t('fridge.storage')), storage),
+        h('label', { class: 'span2' }, h('span', {}, t('fridge.expiry')), expiry)
       );
+      const toggle = () => { editor.hidden = !editor.hidden; editBtn.textContent = editor.hidden ? t('fridge.edit') : t('fridge.done'); };
+      const editBtn = h('button', { class: 'btn small ghost', onclick: toggle }, open ? t('fridge.done') : t('fridge.edit'));
+      const row = h('div', { class: `review-row${low ? ' low' : ''}` },
+        h('div', { class: 'review-line' },
+          check,
+          h('div', { class: 'review-text', onclick: toggle }, title, sub),
+          editBtn),
+        editor);
+      refresh();
       rows.push({ item, check, name, qty, storage, expiry });
       list.append(row);
+      updateCount();
     };
-    items.forEach(addRow);
+    items.forEach((x) => addRow(x));
+
+    const gearChecks = gear.map((g) => ({ ...g, box: h('input', { type: 'checkbox', checked: true, onchange: updateCount }) }));
+    gearRef = gearChecks;
+    updateCount();
+    const gearSection = gearChecks.length ? h('div', {},
+      h('h2', { class: 'list-title' }, t('fridge.gearTitle', { count: gearChecks.length })),
+      h('p', { class: 'hint pad' }, t('fridge.gearHint')),
+      h('div', { class: 'review-list' }, gearChecks.map((g) => h('label', { class: 'review-row review-line' },
+        g.box,
+        h('div', { class: 'review-text' }, h('strong', {}, g.name), h('small', {}, t(`kitchen.${g.key}`))))))
+    ) : null;
 
     fill(root, 
-      h('p', { class: 'intro' }, items.length ? t('fridge.reviewIntro', { count: items.length }) : t('fridge.reviewNone')),
-      list,
+      h('p', { class: 'intro' }, items.length || gear.length ? t('fridge.reviewIntro2', { foods: items.length, gear: gear.length }) : t('fridge.reviewNone')),
+      items.length ? h('h2', { class: 'list-title' }, t('fridge.foodsTitle', { count: items.length })) : null,
+      items.length ? list : null,
       h('button', {
         class: 'btn ghost wide',
-        onclick: () => addRow({ name: '', quantity: '', kind: 'ingredient', storage: 'fridge', expiry: '', expirySource: 'said', source: null, giver: '', addedDate: today(), confidence: null, fromAI: false })
+        onclick: () => addRow({ name: '', quantity: '', kind: 'ingredient', storage: 'fridge', expiry: '', expirySource: 'manual', source: null, giver: '', addedDate: today(), confidence: null, fromAI: false }, true)
       }, t('fridge.addMissing')),
-      h('button', { class: 'btn primary wide', onclick: () => saveAll(rows, found, meta) }, t('fridge.save')),
-      h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.cancel'))
+      gearSection,
+      h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.cancel')),
+      saveBtn
     );
   };
 
   // 재고에 합치기: 같은 이름 + 같은 보관 위치면 새 정보로 갱신.
-  const saveAll = async (rows, found, meta) => {
+  const saveAll = async (rows, found, meta, gearChecks = []) => {
     const inventory = await getAll('inventory');
     const saved = [];
     for (const r of rows) {
@@ -134,8 +177,15 @@ export async function render() {
       promptVersion: prompt.VERSION, appVersion: APP_VERSION, found, saved: saved.map((x) => x.name),
       accuracy: denom ? Math.round((kept / denom) * 100) : null
     });
-    toast(t('fridge.saved', { count: saved.length }));
-    location.hash = '#inventory';
+    // 도구·양념은 내 주방에
+    const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN);
+    let gearCount = 0;
+    for (const g of gearChecks) {
+      if (g.box.checked && !kitchen[g.key].includes(g.name)) { kitchen[g.key].push(g.name); gearCount++; }
+    }
+    if (gearCount) await setSetting('kitchen', kitchen);
+    toast(t('fridge.saved2', { foods: saved.length, gear: gearCount }));
+    location.hash = saved.length ? '#inventory' : '#kitchen';
   };
 
   drawMain();
