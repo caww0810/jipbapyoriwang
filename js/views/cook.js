@@ -63,8 +63,8 @@ export async function render() {
     return keys.includes(k);
   };
   // 이름만 짧게: AI가 붙인 괄호 설명은 뺀다 (예: "밥 (발아현미로 즉석 밥을…)" → "밥")
-  const realMissing = (list) => [...new Set((Array.isArray(list) ? list : []).filter((m) => m && !alwaysHave(m))
-    .map((m) => String(m).replace(/\s*[(（][^)）]*[)）]/g, '').trim()).filter(Boolean))]
+  const realMissing = (list) => [...new Set((Array.isArray(list) ? list : [])
+    .map((m) => String(m || '').replace(/\s*[(（][^)）]*[)）]/g, '').trim()).filter((m) => m && !alwaysHave(m)))]
     .map((m) => (hasRice && isRice(m) ? `${m} ${t('cook.cookRice')}` : m));
   // ③ 기한이 지난 재료를 쓰는 요리에는 안전 안내 (D46). 냉동 보관 중인 것은 빼고 (D47)
   const expired = inventory.filter((x) => itemDays(x) != null && itemDays(x) < 0);
