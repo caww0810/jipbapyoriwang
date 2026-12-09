@@ -305,3 +305,5 @@ label.review-row { cursor: pointer; }
 .tip-list { padding-left: 1.2em; margin: 0; color: var(--text); }
 .tip-list li { padding: 4px 0; }
 .saved-recipe { display: flex; flex-direction: column; align-items: flex-start; width: 100%; background: none; border: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.past-warn { background: #fff1e6; border: 1px solid #f5c79e; color: #8a3b00; border-radius: 10px; padding: 8px 10px; margin: 8px 0 2px; font-size: 0.9rem; line-height: 1.45; }
+.ing-list li small.past { background: #ffd9d9; color: #a11; }

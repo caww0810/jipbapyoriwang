@@ -2,7 +2,7 @@
 import { h, fill, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { getAll, put, remove } from '../store.js';
-import { daysLeft } from '../date.js';
+import { itemDays, today, shortDate } from '../date.js';
 
 const FILTERS = ['all', 'soon', 'fridge', 'freezer', 'room', 'dish', 'seasoning'];
 const STORAGES = ['fridge', 'freezer', 'room'];
@@ -41,7 +41,7 @@ export async function render() {
   const countLine = h('p', { class: 'hint pad count-line' });
 
   const pass = (x) => {
-    if (filter === 'soon') { const d = daysLeft(x.expiry); return d != null && d <= 3; }
+    if (filter === 'soon') { const d = itemDays(x); return d != null && d <= 3; }
     if (filter === 'dish') return x.kind === 'dish';
     if (filter === 'seasoning') return x.kind === 'seasoning';
     return filter === 'all' || x.storage === filter;
@@ -65,7 +65,7 @@ export async function render() {
   const drawList = () => {
     clearBtn.hidden = !query;
     const list = all.filter((x) => pass(x) && matches(x, query))
-      .sort((a, b) => (daysLeft(a.expiry) ?? 99999) - (daysLeft(b.expiry) ?? 99999) || a.name.localeCompare(b.name));
+      .sort((a, b) => (itemDays(a) ?? 99999) - (itemDays(b) ?? 99999) || a.name.localeCompare(b.name));
     countLine.textContent = query || filter !== 'all' ? t('inventory.found', { count: list.length }) : '';
     fill(listBox,
       !all.length ? h('div', { class: 'placeholder' },
@@ -97,9 +97,11 @@ export async function render() {
   };
 
   const row = (item) => {
-    const d = daysLeft(item.expiry);
+    const d = itemDays(item);
     const level = d == null ? '' : d < 0 ? 'past' : d <= 3 ? 'soon' : '';
-    const dText = d == null ? t('inventory.noDate') : d < 0 ? t('inventory.past', { n: -d }) : d === 0 ? t('inventory.today') : t('inventory.dday', { n: d });
+    const frozen = item.storage === 'freezer';
+    const dText = frozen ? (item.frozenAt ? t('inventory.frozenSince', { date: shortDate(item.frozenAt) }) : t('inventory.frozen'))
+      : d == null ? t('inventory.noDate') : d < 0 ? t('inventory.past', { n: -d }) : d === 0 ? t('inventory.today') : t('inventory.dday', { n: d });
     const sub = [
       item.quantity,
       item.left && item.left !== 'full' ? t(`inventory.left.${item.left}`) : null,
@@ -122,10 +124,20 @@ export async function render() {
         h('label', { class: 'span2' }, h('span', {}, t('fridge.quantity')),
           h('input', { class: 'input', value: item.quantity || '', onchange: (e) => update(item, { quantity: e.target.value.trim() }, t('kitchen.saved')) })),
         h('label', {}, h('span', {}, t('fridge.storage')),
-          h('select', { class: 'input', onchange: (e) => update(item, { storage: e.target.value }, t('kitchen.saved')) },
+          h('select', { class: 'input', onchange: (e) => {
+            const storage = e.target.value;
+            // 냉동으로 옮기면 얼린 날(오늘)을 적고, 냉동에서 꺼내면 지운다 (D47)
+            const frozenAt = storage === 'freezer' ? (item.frozenAt || today()) : '';
+            update(item, { storage, frozenAt }, storage === 'freezer' ? t('inventory.frozenSaved') : t('kitchen.saved'));
+            drawList();
+          } },
             STORAGES.map((s) => h('option', { value: s, selected: s === item.storage }, t(`storage.${s}`))))),
-        h('label', {}, h('span', {}, t('fridge.expiry')),
-          h('input', { class: 'input date', type: 'date', value: item.expiry || '', onchange: (e) => update(item, { expiry: e.target.value, expirySource: 'manual' }, t('kitchen.saved')) }))
+        item.storage === 'freezer'
+          ? h('label', {}, h('span', {}, t('inventory.frozenAt')),
+              h('input', { class: 'input date', type: 'date', value: item.frozenAt || '', onchange: (e) => update(item, { frozenAt: e.target.value }, t('kitchen.saved')) }))
+          : h('label', {}, h('span', {}, t('fridge.expiry')),
+              h('input', { class: 'input date', type: 'date', value: item.expiry || '', onchange: (e) => update(item, { expiry: e.target.value, expirySource: 'manual' }, t('kitchen.saved')) })),
+        item.storage === 'freezer' ? h('p', { class: 'hint span2' }, t('inventory.frozenHint')) : null
       )
     ) : null;
 
