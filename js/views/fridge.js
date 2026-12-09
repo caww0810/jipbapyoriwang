@@ -12,6 +12,8 @@ import * as prompt from '../prompts/scan.js';
 
 const STORAGES = ['fridge', 'freezer', 'room'];
 const KITCHEN_GROUPS = ['tools', 'measures', 'pantry', 'avoid'];
+// 같은 재료인지 볼 때: 띄어쓰기·괄호 속 설명·대소문자를 무시 ("양배추 (채 썬 것)" = "양배추") (D37)
+const sameKey = (name) => String(name || '').replace(/\([^)]*\)/g, '').replace(/\s+/g, '').toLowerCase();
 const isNull = (v) => v == null || /^(null|none|undefined|)$/i.test(String(v).trim());
 
 export async function render() {
@@ -129,8 +131,12 @@ export async function render() {
   };
 
   // 확인·수정 화면
-  const drawReview = (items, gear, meta) => {
+  const drawReview = async (items, gear, meta) => {
     const found = items.map((x) => x.name);
+    // 이미 재고에 있는 재료 (실패·다시 보내기로 같은 걸 또 올렸을 때 겹치지 않게, D37)
+    const inventory = await getAll('inventory').catch(() => []);
+    const findStock = (name) => inventory.find((x) => sameKey(x.name) === sameKey(name));
+    let dupCount = 0;
     const rows = [];
     const list = h('div', { class: 'review-list' });
 
@@ -141,12 +147,15 @@ export async function render() {
     // 한 줄 요약: [체크] 이름 / 양 · 보관 · 소비기한(출처)  [고치기]. 누르면 아래에 고치는 칸이 펼쳐진다.
     const addRow = (item, open = false) => {
       const low = item.confidence != null && item.confidence < 0.6;
-      const check = h('input', { type: 'checkbox', checked: true, 'aria-label': t('fridge.include'), onchange: () => { row.classList.toggle('off', !check.checked); updateCount(); } });
+      const stock = item.fromAI ? findStock(item.name) : null;
+      if (stock) dupCount++;
+      const check = h('input', { type: 'checkbox', checked: !stock, 'aria-label': t('fridge.include'), onchange: () => { row.classList.toggle('off', !check.checked); updateCount(); } });
       const name = h('input', { class: 'input', value: item.name, placeholder: t('fridge.name') });
       const qty = h('input', { class: 'input', value: item.quantity, placeholder: t('fridge.quantity') });
       const storage = h('select', { class: 'input' }, STORAGES.map((s) => h('option', { value: s, selected: s === item.storage }, t(`storage.${s}`))));
       const expiry = h('input', { class: 'input date', type: 'date', value: item.expiry });
       const title = h('strong', {});
+      const dupNote = h('small', { class: 'dup-note' });
       const sub = h('small', {});
       const refresh = () => {
         title.textContent = name.value || t('fridge.name');
@@ -157,6 +166,7 @@ export async function render() {
           item.source === 'received' ? t('fridge.received', { giver: item.giver || '' }).trim() : null,
           low ? t('fridge.unsure') : null
         ].filter(Boolean).join(' · ');
+        dupNote.textContent = stock ? t(check.checked ? 'fridge.dupReplace' : 'fridge.dupSkip', { qty: stock.quantity || t(`storage.${stock.storage}`) }) : '';
       };
       [name, qty, storage, expiry].forEach((el) => el.addEventListener('input', refresh));
       storage.addEventListener('change', refresh);
@@ -168,14 +178,15 @@ export async function render() {
       );
       const toggle = () => { editor.hidden = !editor.hidden; editBtn.textContent = editor.hidden ? t('fridge.edit') : t('fridge.done'); };
       const editBtn = h('button', { class: 'btn small ghost', onclick: toggle }, open ? t('fridge.done') : t('fridge.edit'));
-      const row = h('div', { class: `review-row${low ? ' low' : ''}` },
+      check.addEventListener('change', refresh);
+      const row = h('div', { class: `review-row${low ? ' low' : ''}${stock ? ' dup off' : ''}` },
         h('div', { class: 'review-line' },
           check,
-          h('div', { class: 'review-text', onclick: toggle }, title, sub),
+          h('div', { class: 'review-text', onclick: toggle }, title, sub, stock ? dupNote : null),
           editBtn),
         editor);
       refresh();
-      rows.push({ item, check, name, qty, storage, expiry });
+      rows.push({ item, check, name, qty, storage, expiry, stock });
       list.append(row);
       updateCount();
     };
@@ -194,6 +205,7 @@ export async function render() {
 
     fill(root, 
       h('p', { class: 'intro' }, items.length || gear.length ? t('fridge.reviewIntro2', { foods: items.length, gear: gear.length }) : t('fridge.reviewNone')),
+      dupCount ? h('p', { class: 'intro dup-intro' }, t('fridge.dupIntro', { n: dupCount })) : null,
       items.length ? h('h2', { class: 'list-title' }, t('fridge.foodsTitle', { count: items.length })) : null,
       items.length ? list : null,
       h('button', {
@@ -201,7 +213,7 @@ export async function render() {
         onclick: () => addRow({ name: '', quantity: '', kind: 'ingredient', storage: 'fridge', expiry: '', expirySource: 'manual', source: null, giver: '', addedDate: today(), confidence: null, fromAI: false }, true)
       }, t('fridge.addMissing')),
       gearSection,
-      h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.cancel')),
+      h('button', { class: 'btn ghost wide', onclick: async () => { await clearPending(); drawMain(); } }, t('fridge.cancel')),
       saveBtn
     );
   };
@@ -221,14 +233,18 @@ export async function render() {
         expirySource: expiry !== r.item.expiry ? 'manual' : r.item.expirySource,
         source: r.item.source, giver: r.item.giver, addedDate: r.item.addedDate, status: 'have'
       };
-      const same = inventory.find((x) => x.name === name && x.storage === entry.storage);
-      await put('inventory', { ...(same || {}), ...entry, id: same ? same.id : newId(), updatedAt: Date.now() });
+      // 같은 재료(이름 기준, D37)가 재고에 있으면 새로 만들지 않고 그 줄을 이번 정보로 바꾼다
+      const same = inventory.find((x) => sameKey(x.name) === sameKey(name));
+      const record = { ...(same || {}), ...entry, id: same ? same.id : newId(), updatedAt: Date.now() };
+      await put('inventory', record);
+      if (!same) inventory.push(record); // 이번 목록 안에서 같은 것이 두 번 나와도 하나로
       saved.push({ name, fromAI: r.item.fromAI, edited });
     }
     // 인식 정확도 기록: AI가 찾은 것 중 고치지 않고 저장한 비율 (빠진 것을 직접 더하면 분모에 들어감)
     const kept = saved.filter((x) => x.fromAI && !x.edited).length;
     const manual = saved.filter((x) => !x.fromAI).length;
-    const denom = found.length + manual;
+    const skippedDup = rows.filter((r) => r.stock && !r.check.checked).length; // 이미 있어서 뺀 것은 AI 잘못이 아님
+    const denom = found.length - skippedDup + manual;
     await put('scans', {
       id: newId(), date: new Date().toISOString(), engine: 'gemini', model: meta.model, input: meta.input,
       promptVersion: prompt.VERSION, appVersion: APP_VERSION, found, saved: saved.map((x) => x.name),
