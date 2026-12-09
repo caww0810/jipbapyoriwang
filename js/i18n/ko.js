@@ -54,6 +54,8 @@ export default {
     ready: '✓ 레시피 받아 둠 · 바로 열려요',
     readyShort: '✓ 레시피 있음',
     missShort: '없음 {n}: {list}',
+    swapShort: '대체: {list}',
+    optionalShort: '빼도 됨: {list}',
     pastShort: '⚠️ 기한 지난 재료',
     againHint: '다른 요리를 원하실 때만 AI에게 다시 물어봐요. 위 요리는 다시 눌러도 AI를 쓰지 않아요.',
     noDishes: 'AI가 요리 이름을 주지 않았어요. 아래 버튼으로 한 번 더 물어봐 주세요. 계속 이러면 "자세히"를 찍어 보내 주세요.',
@@ -87,6 +89,11 @@ export default {
     again: '다른 요리 추천 받기',
     again2: '다시',
     backToList: '추천 목록으로',
+    sourcesTitle: '참고한 레시피',
+    sourcesNone: '이 레시피는 인터넷 검색 없이 AI가 썼어요. 아래에서 다른 레시피와 비교해 보세요.',
+    compareTitle: '다른 레시피와 비교해 보기',
+    compare10000: '만개의레시피',
+    compareYoutube: '유튜브',
     back: '처음으로',
     retry: '다시 해 보기'
   },
@@ -194,6 +201,7 @@ export default {
     upload: '영상을 {ai}에 올리는 중… {pct}% ({mb}MB)',
     preparing: '{ai}가 영상을 읽을 준비를 하는 중…',
     thinking: 'AI가 보고 듣는 중이에요…',
+    searching: '인터넷에서 실제 레시피를 찾아보는 중이에요…',
     versionWait: '{ai} 버전 {n}/{total} · {limit}초 안에 답이 없으면 다른 버전으로 바꿔요',
     versionLast: '{ai} 마지막 버전 {n}/{total} · {limit}초까지 기다려요',
     switch: {

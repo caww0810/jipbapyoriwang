@@ -62,8 +62,14 @@ export async function render() {
     if (/^(물|정수|생수|찬물|냉수|뜨거운물|끓는물|따뜻한물|얼음|얼음물)$/.test(k)) return true;
     return keys.includes(k);
   };
-  const realMissing = (list) => (Array.isArray(list) ? list : []).filter((m) => m && !alwaysHave(m))
+  // 이름만 짧게: AI가 붙인 괄호 설명은 뺀다 (예: "밥 (발아현미로 즉석 밥을…)" → "밥")
+  const realMissing = (list) => [...new Set((Array.isArray(list) ? list : [])
+    .map((m) => String(m || '').replace(/\s*[(（][^)）]*[)）]/g, '').trim()).filter((m) => m && !alwaysHave(m)))]
     .map((m) => (hasRice && isRice(m) ? `${m} ${t('cook.cookRice')}` : m));
+  // 대체·생략 가능한 재료 (D55): "두반장 → 고추장+된장", 빼도 됨: "파르메산 치즈"
+  const listOf = (v) => (Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean);
+  const swapsOf = (d) => listOf(d.swaps);
+  const optionalOf = (d) => listOf(d.optional);
   // ③ 기한이 지난 재료를 쓰는 요리에는 안전 안내 (D46). 냉동 보관 중인 것은 빼고 (D47)
   const expired = inventory.filter((x) => itemDays(x) != null && itemDays(x) < 0);
   const expiredIn = (names) => expired.filter((x) => (names || []).some((n) => {
@@ -74,11 +80,11 @@ export async function render() {
     list: list.map((x) => t('cook.pastItem', { name: x.name, n: -itemDays(x) })).join(', ')
   })) : null;
 
-  const ask = async (firstText, instruction, onDone, retry) => {
+  const ask = async (firstText, instruction, onDone, retry, opts = {}) => {
     const panel = workingPanel({ firstText, onCancel: drawMain, input: 'text' });
     fill(root, panel.el);
     try {
-      const result = await analyze({ system: prompt.SYSTEM, instruction, onStatus: panel.update, signal: panel.signal });
+      const result = await analyze({ system: prompt.SYSTEM, instruction, onStatus: panel.update, signal: panel.signal, search: !!opts.search });
       if (!panel.signal.aborted) onDone(result);
     } catch (e) {
       if (e.kind !== 'cancelled') drawError(e, retry);
@@ -174,7 +180,9 @@ export async function render() {
         h('strong', { class: 't dish-name' }, d.name),
         miss.length
           ? h('span', { class: 'w dish-missing' }, t('cook.missShort', { n: miss.length, list: miss.slice(0, 2).join(', ') }))
-          : h('span', { class: 'w dish-ok' }, t('cook.allHave')),
+          : swapsOf(d).length || optionalOf(d).length ? null : h('span', { class: 'w dish-ok' }, t('cook.allHave')),
+        swapsOf(d).length ? h('span', { class: 'w swap' }, t('cook.swapShort', { list: swapsOf(d).slice(0, 2).join(', ') })) : null,
+        optionalOf(d).length ? h('span', { class: 'w swap' }, t('cook.optionalShort', { list: optionalOf(d).slice(0, 2).join(', ') })) : null,
         past.length ? h('span', { class: 'w past' }, t('cook.pastShort')) : null,
         h('span', { class: 's' }, [d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · '),
           state.recipes[d.name] ? h('span', { class: 'dish-ready' }, ' · ', t('cook.readyShort')) : null));
@@ -194,7 +202,26 @@ export async function render() {
     return ask(t('cook.thinkingRecipe', { name: dish.name }),
       prompt.recipe({ ctx: ctx(), dish }),
       (r) => { keep(dish, r, 1); drawRecipe(r, { dish }); },
-      () => openRecipe(dish));
+      () => openRecipe(dish), { search: true });
+  };
+
+  // 레시피 끝: 참고한 웹 레시피(출처)와, 직접 비교해 볼 검색 링크 (D56)
+  const sourcesBlock = (r, name) => {
+    const src = (Array.isArray(r.sources) ? r.sources : []).filter((x) => x && x.uri);
+    const q = encodeURIComponent(name || r.title || '');
+    const suggest = r.searchSuggest ? h('div', { class: 'search-suggest' }) : null;
+    if (suggest) suggest.attachShadow({ mode: 'open' }).innerHTML = r.searchSuggest; // Google이 꼭 보여 달라는 검색 추천 (모양 그대로)
+    return [
+      h('h3', {}, t('cook.sourcesTitle')),
+      src.length
+        ? h('ol', { class: 'source-list' }, src.map((x) => h('li', {}, h('a', { href: x.uri, target: '_blank', rel: 'noopener' }, x.title || x.uri))))
+        : h('p', { class: 'hint' }, t('cook.sourcesNone')),
+      suggest,
+      h('p', { class: 'hint compare-title' }, t('cook.compareTitle')),
+      h('div', { class: 'compare-row' },
+        h('a', { class: 'btn ghost', href: `https://www.10000recipe.com/recipe/list.html?q=${q}`, target: '_blank', rel: 'noopener' }, t('cook.compare10000')),
+        h('a', { class: 'btn ghost', href: `https://www.youtube.com/results?search_query=${q}%20%EB%A0%88%EC%8B%9C%ED%94%BC`, target: '_blank', rel: 'noopener' }, t('cook.compareYoutube')))
+    ];
   };
 
   const drawRecipe = (r, { dish, savedId, round = 1 } = {}) => {
@@ -203,7 +230,7 @@ export async function render() {
       const req = request.value.trim();
       if (!req) { request.focus(); return; }
       ask(t('cook.thinkingRevise'), prompt.revise({ ctx: ctx(), recipe: r, request: req }),
-        (nr) => { if (dish && !savedId) keep(dish, nr, round + 1); drawRecipe(nr, { dish, round: round + 1 }); }, revise);
+        (nr) => { if (r.sources && !nr.sources) { nr.sources = r.sources; nr.searchSuggest = r.searchSuggest; } if (dish && !savedId) keep(dish, nr, round + 1); drawRecipe(nr, { dish, round: round + 1 }); }, revise);
     };
     const ings = (Array.isArray(r.ingredients) ? r.ingredients : [])
       .map((x) => (x && x.have === false && alwaysHave(x.name) ? { ...x, have: true } : x)).filter(Boolean);
@@ -225,7 +252,8 @@ export async function render() {
         h('h3', {}, t('cook.steps')),
         h('ol', { class: 'step-list' }, steps.map((s) => h('li', {}, String(s).replace(/^\s*\d+[.)]\s*/, '')))),
         (r.substitutes || []).length ? [h('h3', {}, t('cook.substitutes')), h('ul', { class: 'tip-list' }, r.substitutes.map((x) => h('li', {}, x)))] : null,
-        (r.tips || []).length ? [h('h3', {}, t('cook.tips')), h('ul', { class: 'tip-list' }, r.tips.map((x) => h('li', {}, x)))] : null
+        (r.tips || []).length ? [h('h3', {}, t('cook.tips')), h('ul', { class: 'tip-list' }, r.tips.map((x) => h('li', {}, x)))] : null,
+        sourcesBlock(r, dish?.name)
       ),
       h('section', { class: 'card' },
         h('h2', {}, t('cook.reviseTitle')),

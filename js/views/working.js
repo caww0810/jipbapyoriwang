@@ -41,6 +41,7 @@ export function workingPanel({ firstText, onCancel, input = 'text' }) {
       bar.hidden = true;
       if (kind === 'preparing') stage.textContent = t('working.preparing');
       if (kind === 'thinking') stage.textContent = t('working.thinking');
+      if (kind === 'searching') { stage.textContent = t('working.searching'); versionLine.hidden = true; }
       if ((kind === 'thinking' || kind === 'switch') && info.total) {
         versionLine.hidden = false;
         versionLine.textContent = info.n < info.total ? t('working.versionWait', info) : t('working.versionLast', info);

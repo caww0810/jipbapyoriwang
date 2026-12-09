@@ -26,7 +26,43 @@ const PREFER_MS = 60 * 60 * 1000;
 // 모든 버전이 붐비면 3초 쉬고 처음 버전으로 마지막 한 번 더 한다 (D20, D31).
 // onStatus(kind, info) 로 화면에 진행 상황을 알린다.
 // stats 객체를 넘기면 어디서 시간이 걸렸는지 채워 준다 (올리기, AI 답, 시도한 버전들).
-export async function analyze({ system, instruction, files = [], text = '', onStatus = () => {}, signal, stats = {} }) {
+// 실제 웹 레시피를 Google 검색으로 찾아 보고 쓰게 한다 (D56).
+// 무료로 검색을 쓸 수 있는 버전은 Gemini 2.5 Flash / Flash-Lite 계열뿐(하루 500회). 새 버전은 무료 검색이 없다.
+// 돈이 드는 길은 쓰지 않는다: 무료 버전만 시도하고, 안 되면 null → 평소처럼 검색 없이 쓴다.
+const SEARCH_OK = /^gemini-2\.5-flash(-lite)?(-\d+)?$/;
+async function trySearch({ s, system, instruction, signal, onStatus, stats }) {
+  const blocked = new Set(s.blockedModels || []);
+  let ids = [s.searchModel, s.geminiModel, ...(s.geminiFallbacks || [])];
+  if (!ids.some((m) => m && SEARCH_OK.test(m))) {
+    try { ids = [...ids, ...(await listModels(s.geminiKey)).map((m) => m.id)]; } catch (_) { return null; }
+  }
+  const pool = [...new Set(ids.filter((m) => m && SEARCH_OK.test(m) && !blocked.has(m)))]
+    .sort((a, b) => (a === s.searchModel ? -1 : b === s.searchModel ? 1 : /lite/.test(a) - /lite/.test(b)));
+  for (const model of pool.slice(0, 2)) {
+    if (signal?.aborted) throw new GeminiError('cancelled', 'cancelled');
+    onStatus('searching', { model });
+    const tt = Date.now();
+    try {
+      countRequest(model).catch(() => {});
+      const r = await generate({ key: s.geminiKey, model, parts: [{ text: instruction }], system, language: aiLanguageName(), json: true, search: true, signal, timeoutMs: 60000 });
+      const out = parseJson(r.text);
+      stats.tries.push({ model: `${model}+search`, ms: Date.now() - tt, ok: true });
+      if (s.searchModel !== model) await patchApp({ searchModel: model });
+      const seen = new Set();
+      out.sources = r.sources.filter((x) => (seen.has(x.title || x.uri) ? false : seen.add(x.title || x.uri))).slice(0, 5);
+      out.searchSuggest = r.suggest;
+      return out;
+    } catch (e) {
+      stats.tries.push({ model: `${model}+search`, ms: Date.now() - tt, kind: e.kind });
+      if (e.kind === 'cancelled') throw e;
+      if (e.kind === 'unavailable') { blocked.add(model); await patchApp({ blockedModels: [...blocked] }); }
+      if (e.kind === 'badkey' || e.kind === 'offline') throw e;
+    }
+  }
+  return null;
+}
+
+export async function analyze({ system, instruction, files = [], text = '', onStatus = () => {}, signal, stats = {}, search = false }) {
   const s = await getSetting('app', DEFAULT_SETTINGS);
   setEngine(s.engine);
   if (!s.geminiKey) throw new GeminiError('nokey', 'no key');
@@ -41,6 +77,10 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
   if (text) parts.push({ text: `사용자 메모:\n${text}` });
   parts.push({ text: instruction });
   stats.uploadMs = Date.now() - t0;
+  if (search && !files.length && !text) {
+    const found = await trySearch({ s, system, instruction, signal, onStatus, stats });
+    if (found) return found;
+  }
 
   // 쓸 수 있는 버전만: 키 확인 때 받은 목록(주 버전 + 예비). Google이 막은 버전(blockedModels)은 뺀다 (D35).
   const blocked = new Set(s.blockedModels || []);
@@ -123,7 +163,12 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
 
 function parseJson(raw) {
   try {
-    return JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ''));
+    const clean = raw.replace(/^```(?:json)?\s*|\s*```$/g, '');
+    try { return JSON.parse(clean); } catch (_) {
+      // 검색을 쓴 답은 JSON 앞뒤에 글이 붙기도 한다 → 가장 바깥 { } 만 읽는다
+      const a = clean.indexOf('{'); const b = clean.lastIndexOf('}');
+      return JSON.parse(clean.slice(a, b + 1));
+    }
   } catch (_) {
     throw new GeminiError('other', 'AI 답을 읽지 못했어요');
   }
