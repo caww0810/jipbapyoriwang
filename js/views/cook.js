@@ -114,7 +114,7 @@ export async function render() {
           t('cook.soonFirst')),
         h('p', { class: 'field-label' }, t('cook.wantLabel')),
         want,
-        h('button', { class: 'btn primary wide', disabled: !inventory.length, onclick: recommend }, t('cook.recommend')),
+        h('button', { class: 'btn primary wide', disabled: !inventory.length, onclick: () => recommend() }, t('cook.recommend')),
         state.dishes && state.dishes.length ? h('button', { class: 'btn ghost wide', onclick: () => drawDishes(state.dishes) }, t('cook.lastList', { at: atText(state.at) })) : null
       ),
       saved.length ? h('h2', { class: 'list-title' }, t('cook.saved', { n: saved.length })) : null,
@@ -124,17 +124,32 @@ export async function render() {
   };
 
   // ② 추천
-  // "다른 요리 추천 받기"는 방금 보여 준 요리를 빼고 고르게 한다
-  const recommend = () => ask(t('cook.thinkingDishes'),
-    prompt.recommend({ ctx: ctx(), want: state.want.trim(), type: state.type === 'any' ? '' : t(`cook.type.${state.type}`), soonFirst: state.soonFirst, avoid: state.shown }),
+  // AI 답의 모양이 조금 달라도 요리 목록을 찾아낸다 (D49):
+  // {"dishes":[…]}, 그냥 […], 다른 이름의 목록, "title"/"요리" 같은 다른 이름 칸
+  const pickDishes = (res) => {
+    let list = Array.isArray(res) ? res : Array.isArray(res?.dishes) ? res.dishes
+      : Object.values(res || {}).find((v) => Array.isArray(v)) || (res && (res.name || res.title) ? [res] : []);
+    return list.map((d) => (typeof d === 'string' ? { name: d } : d))
+      .filter((d) => d && typeof d === 'object')
+      .map((d) => ({ ...d, name: String(d.name || d.title || d.dish || d['요리'] || d['이름'] || '').trim() }))
+      .filter((d) => d.name);
+  };
+
+  // "다른 요리 추천 받기"는 방금 보여 준 요리를 빼고 고르게 한다.
+  // 목록이 비면 한 번 더, 이번엔 조건을 풀고 묻는다 (D49)
+  const recommend = (relaxed = false) => ask(t(relaxed ? 'cook.thinkingAgain' : 'cook.thinkingDishes'),
+    prompt.recommend({ ctx: ctx(), want: state.want.trim(), type: state.type === 'any' ? '' : t(`cook.type.${state.type}`), soonFirst: state.soonFirst, avoid: relaxed ? [] : state.shown, relaxed }),
     (res) => {
-      state.dishes = (Array.isArray(res.dishes) ? res.dishes : []).filter((d) => d && d.name).slice(0, prompt.COUNT);
+      const found = pickDishes(res);
+      if (!found.length && !relaxed) { recommend(true); return; }
+      state.dishes = found.slice(0, prompt.COUNT);
+      if (!found.length) state.raw = JSON.stringify(res).slice(0, 600);
       state.at = Date.now();
       state.shown = [...state.dishes.map((d) => d.name), ...state.shown.filter((n) => !state.dishes.some((d) => d.name === n))].slice(0, 12);
       saveCache();
       drawDishes(state.dishes);
     },
-    recommend);
+    () => recommend());
 
   const drawDishes = (dishes) => { window.scrollTo(0, 0); fill(root,
     h('p', { class: 'intro' }, dishes.length ? t('cook.dishesIntro', { n: dishes.length }) : t('cook.noDishes')),
@@ -147,8 +162,9 @@ export async function render() {
       pastWarn(expiredIn(d.uses)),
       state.recipes[d.name] ? h('small', { class: 'dish-ready' }, t('cook.ready')) : null
     ))),
-    h('p', { class: 'hint' }, t('cook.againHint')),
-    h('button', { class: 'btn ghost wide', onclick: recommend }, t('cook.again')),
+    !dishes.length && state.raw ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, state.raw)) : null,
+    dishes.length ? h('p', { class: 'hint' }, t('cook.againHint')) : null,
+    h('button', { class: `btn ${dishes.length ? 'ghost' : 'primary'} wide`, onclick: () => recommend() }, t('cook.again')),
     h('button', { class: 'btn ghost wide', onclick: drawMain }, t('cook.back'))
   ); };
 
