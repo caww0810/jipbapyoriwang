@@ -111,7 +111,7 @@ export async function render() {
     fill(root,
       p ? resumeCard(p) : null,
       captureBox({ title: t('fridge.captureTitle'), hint: t('fridge.captureHint'), onSubmit: run }),
-      h('p', { class: 'hint pad' }, t('fridge.tips'))
+      h('details', { class: 'tips' }, h('summary', {}, t('fridge.tipsTitle')), h('p', { class: 'hint' }, t('fridge.tips')))
     );
   };
 

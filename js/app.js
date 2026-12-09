@@ -10,18 +10,32 @@ import * as settings from './views/settings.js';
 import * as fridge from './views/fridge.js';
 import * as inventory from './views/inventory.js';
 import * as cook from './views/cook.js';
+import * as home from './views/home.js';
+import { icon } from './icons.js';
 
+// 아래 탭 5개. 앱을 열면 '홈'(시작 화면). 설정은 위쪽 톱니바퀴로 (D54)
 const TABS = [
-  { id: 'fridge', icon: '📥', view: () => fridge.render() },
-  { id: 'inventory', icon: '📋', view: () => inventory.render() },
-  { id: 'cook', icon: '🍳', view: () => cook.render() },
-  { id: 'kitchen', icon: '🧂', view: () => kitchen.render() },
-  { id: 'settings', icon: '⚙️', view: () => settings.render({ rerender: show }) }
+  { id: 'home', view: () => home.render() },
+  { id: 'fridge', view: () => fridge.render() },
+  { id: 'inventory', view: () => inventory.render() },
+  { id: 'cook', view: () => cook.render() },
+  { id: 'kitchen', view: () => kitchen.render() }
 ];
+const ROUTES = [...TABS, { id: 'settings', view: () => settings.render({ rerender: show }) }];
 
 function currentTab() {
   const id = location.hash.replace('#', '');
-  return TABS.find((tab) => tab.id === id) || TABS[0];
+  return ROUTES.find((tab) => tab.id === id) || TABS[0];
+}
+
+function drawTopbar(active) {
+  const bar = document.querySelector('.topbar');
+  let gear = bar.querySelector('.top-gear');
+  if (!gear) {
+    gear = h('a', { class: 'top-gear', href: '#settings', 'aria-label': t('tabs.settings') }, icon('settings', 24));
+    bar.append(gear);
+  }
+  gear.classList.toggle('active', active.id === 'settings');
 }
 
 function drawTabbar(active) {
@@ -30,14 +44,15 @@ function drawTabbar(active) {
       href: `#${tab.id}`,
       class: `tab${tab.id === active.id ? ' active' : ''}`,
       'aria-current': tab.id === active.id ? 'page' : null
-    }, h('span', { class: 'tab-icon', 'aria-hidden': 'true' }, tab.icon), h('span', { class: 'tab-label' }, t(`tabs.${tab.id}`))))
+    }, icon(tab.id, 24, 'tab-icon'), h('span', { class: 'tab-label' }, t(`tabs.${tab.id}`))))
   );
 }
 
 async function show() {
   const tab = currentTab();
   drawTabbar(tab);
-  document.getElementById('screen-title').textContent = tab.id === 'fridge' ? t('app.name') : t(`tabs.${tab.id}`);
+  drawTopbar(tab);
+  document.getElementById('screen-title').textContent = tab.id === 'home' ? t('app.name') : t(`tabs.${tab.id}`);
   document.title = t('app.name');
   const view = document.getElementById('view');
   view.replaceChildren(await tab.view());

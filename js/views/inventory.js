@@ -71,8 +71,27 @@ export async function render() {
       !all.length ? h('div', { class: 'placeholder' },
         h('p', { class: 'placeholder-text' }, t('inventory.empty')),
         h('a', { class: 'btn primary link-btn', href: '#fridge' }, t('inventory.goAdd')))
-      : list.length ? h('div', { class: 'inv-list' }, list.map(row))
+      : list.length ? grouped(list)
       : h('p', { class: 'hint pad' }, t('inventory.noMatch'))
+    );
+  };
+
+  // 전체 보기: 맨 위에 '곧 써야 해요' 카드를 옆으로, 아래는 냉장·냉동·실온으로 묶어 (D54)
+  const grouped = (list) => {
+    if (filter !== 'all' || query) return h('div', { class: 'group inv-list' }, list.map(row));
+    const soon = list.filter((x) => { const d = itemDays(x); return x.kind !== 'seasoning' && d != null && d <= 3; });
+    const dText = (x) => { const d = itemDays(x); return d < 0 ? t('inventory.past', { n: -d }) : d === 0 ? t('inventory.today') : t('inventory.dday', { n: d }); };
+    return h('div', {},
+      soon.length ? [
+        h('h3', { class: 'sec-title' }, t('home.soonTitle', { n: soon.length })),
+        h('div', { class: 'strip' }, soon.map((x) => h('button', { class: 'soon-card', onclick: () => { openId = x.id; drawList(); document.getElementById(`inv-${x.id}`)?.scrollIntoView({ block: 'center' }); } },
+          h('strong', {}, x.name), h('small', {}, x.quantity || ''),
+          h('span', { class: `pill ${itemDays(x) < 0 ? 'past' : 'soon'}` }, dText(x)))))
+      ] : null,
+      STORAGES.map((s) => {
+        const rows = list.filter((x) => (STORAGES.includes(x.storage) ? x.storage : 'fridge') === s);
+        return rows.length ? [h('h3', { class: 'sec-title' }, `${t(`storage.${s}`)} ${rows.length}`), h('div', { class: 'group inv-list' }, rows.map(row))] : null;
+      }).flat()
     );
   };
 
@@ -141,10 +160,10 @@ export async function render() {
       )
     ) : null;
 
-    return h('div', { class: `inv-item ${level}${open ? ' open' : ''}` },
+    return h('div', { class: `inv-item ${level}${open ? ' open' : ''}`, id: `inv-${item.id}` },
       h('div', { class: 'inv-line', onclick: toggle },
         h('div', { class: 'inv-main' }, h('strong', {}, item.name), h('small', {}, sub)),
-        h('span', { class: `dday ${level}` }, dText),
+        h('span', { class: `dday pill ${level}${frozen ? ' frozen' : ''}` }, dText),
         h('span', { class: 'chev', 'aria-hidden': 'true' }, open ? '▴' : '▾')),
       editor
     );
