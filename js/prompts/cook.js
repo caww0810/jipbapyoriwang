@@ -1,0 +1,56 @@
+// 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
+// 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
+export const VERSION = 'cook-1';
+
+// 재고·내 주방을 AI가 읽기 쉬운 글로 만든다.
+export function context({ inventory, kitchen, today }) {
+  const days = (d) => (d ? Math.round((new Date(d) - new Date(today)) / 86400000) : null);
+  const lines = inventory.map((x) => {
+    const d = days(x.expiry);
+    return `- ${x.name}${x.quantity ? ` ${x.quantity}` : ''}${x.left && x.left !== 'full' ? ` (${x.left === 'half' ? '반 남음' : '조금 남음'})` : ''}`
+      + ` [${x.kind === 'dish' ? '반찬' : x.kind === 'seasoning' ? '양념' : '재료'}, ${x.storage}${d != null ? `, ${d < 0 ? `기한 ${-d}일 지남` : `기한 ${d}일 남음`}` : ''}]`;
+  });
+  return `오늘: ${today}
+인분: ${kitchen.servings}인분
+가진 재료·반찬·양념 (재고):
+${lines.join('\n') || '(없음)'}
+조리 도구·식기: ${(kitchen.tools || []).join(', ') || '(등록 없음)'}
+계량 도구: ${(kitchen.measures || []).join(', ') || '(없음)'}
+안 먹는 것: ${(kitchen.avoid || []).join(', ') || '(없음)'}
+레시피 규칙:
+${kitchen.rules || ''}`;
+}
+
+export const SYSTEM = `You are a Korean home-cooking assistant for one household. Suggest dishes and write recipes using what the person already has.
+Rules:
+- Never use foods the person does not eat.
+- Prefer ingredients whose expiry is closest (or already passed but likely still fine), and side dishes (반찬) that should be eaten soon.
+- Use the person's real cookware (brand, size) and adjust heat and time to it (e.g. cast iron pots: preheat, use residual heat).
+- Assume salt, pepper, water and cooking oil may be missing only if not in the inventory; mark anything not in the inventory as "have": false.
+- Follow the person's recipe rules exactly. Always: the requested number of servings; solids in g, liquids in ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
+- Write everything in the response language. Return JSON only.`;
+
+export function recommend({ ctx, want, type, soonFirst }) {
+  return `${ctx}
+
+요청: ${type && type !== 'any' ? `종류는 "${type}"` : '종류는 아무거나'}${want ? `, 먹고 싶은 것: ${want}` : ''}${soonFirst ? ', 기한이 가까운 재료를 꼭 먼저 쓰기' : ''}.
+지금 가진 것으로 만들 수 있는 요리 5가지를 추천해 주세요. 없는 재료가 적을수록 좋아요.
+JSON: {"dishes":[{"name":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string],"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
+}
+
+export function recipe({ ctx, dish }) {
+  return `${ctx}
+
+"${dish.name}" 레시피를 써 주세요.${dish.why ? ` (추천 이유: ${dish.why})` : ''}
+JSON: {"title":string,"servings":number,"minutes":number,"tools":[string] (쓸 조리 도구, 가진 것 중에서),"ingredients":[{"name":string,"amount":string,"have":boolean}],"steps":[string] (각 단계에 재료 양 괄호, 불 세기),"tips":[string],"substitutes":[string] (없는 재료 대신 쓸 것)}`;
+}
+
+export function revise({ ctx, recipe: r, request }) {
+  return `${ctx}
+
+지금 레시피(JSON):
+${JSON.stringify(r)}
+
+고쳐 달라는 내용: ${request}
+고친 내용을 반영한 **전체 레시피**를 같은 JSON 모양으로 다시 써 주세요 (바뀐 부분만이 아니라 처음부터 끝까지).`;
+}

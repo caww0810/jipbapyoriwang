@@ -9,11 +9,12 @@ import * as kitchen from './views/kitchen.js';
 import * as settings from './views/settings.js';
 import * as fridge from './views/fridge.js';
 import * as inventory from './views/inventory.js';
+import * as cook from './views/cook.js';
 
 const TABS = [
   { id: 'fridge', icon: '📥', view: () => fridge.render() },
   { id: 'inventory', icon: '📋', view: () => inventory.render() },
-  { id: 'cook', icon: '🍳', view: () => placeholder.render('cook') },
+  { id: 'cook', icon: '🍳', view: () => cook.render() },
   { id: 'kitchen', icon: '🧂', view: () => kitchen.render() },
   { id: 'settings', icon: '⚙️', view: () => settings.render({ rerender: show }) }
 ];
