@@ -18,7 +18,7 @@ export function workingPanel({ firstText, onCancel, input = 'text' }) {
 
   const el = h('div', { class: 'working' },
     h('div', { class: 'spinner', 'aria-hidden': 'true' }),
-    stage, bar, clock, slowTip,
+    stage, bar, clock, h('p', { class: 'hint stay-here' }, t('working.stayHere')), slowTip,
     h('button', { class: 'btn ghost wide', onclick: () => { ctrl.abort(); stop(); onCancel(); } }, t('working.cancel'))
   );
 

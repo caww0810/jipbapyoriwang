@@ -29,6 +29,17 @@ export default {
     working: 'AI가 재료를 찾고 있어요…',
     workingVideo: 'AI가 영상을 보고 듣는 중이에요. 30초~1분쯤 걸려요.',
     workingVoice: 'AI가 말씀을 듣고 있어요…',
+    pendingTitle: '보내다 끊긴 것이 있어요',
+    pendingHint: '{time}에 보내던 {what}이 끝나지 않았어요. 앱을 나가면 아이폰이 보내기를 멈춰요. 다시 보낼까요?',
+    pendingResultTitle: '아직 저장하지 않은 결과가 있어요',
+    pendingResultHint: '{time}에 AI가 찾은 결과를 아직 저장하지 않았어요.',
+    pendingPhotos: '사진 {n}장',
+    pendingVideo: '영상',
+    pendingVoice: '녹음',
+    pendingText: '글',
+    pendingResend: '다시 보내기',
+    pendingShow: '결과 보기',
+    pendingDiscard: '지우기',
     reviewIntro2: '재료 {foods}개, 도구·양념 {gear}개를 찾았어요. 아닌 것은 체크를 풀고, 틀린 것은 눌러서 고치세요. 노란 줄은 AI가 확실하지 않은 것이에요.',
     foodsTitle: '재료 {count}개 → 재고로',
     gearTitle: '도구·양념 {count}개 → 내 주방으로',
@@ -97,7 +108,8 @@ export default {
     elapsed: '{sec}초 지남',
     slowTip: 'Google 쪽이 붐비는 시간에는 1~2분 걸리기도 해요. 그대로 기다리시면 돼요.',
     slowTipVideo: 'Google 쪽이 붐비는 시간에는 1~2분 걸리기도 해요. 그대로 기다리시면 돼요. 영상은 한 번에 1분 안쪽으로 나눠 찍으면 더 빨라요.',
-    cancel: '그만하고 돌아가기'
+    cancel: '그만하고 돌아가기',
+    stayHere: '끝날 때까지 앱을 나가지 마세요. 나가면 끊길 수 있어요. 끊겨도 찍은 것은 남아 있어서 다시 보낼 수 있어요.'
   },
   capture: {
     video: '영상 찍기',
