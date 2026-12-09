@@ -34,14 +34,17 @@ async function shrinkImage(file, max = 1600) {
 }
 
 // 파일 하나를 Gemini 요청 조각(part)으로 바꾼다.
-export async function fileToPart(file, key) {
+export async function fileToPart(file, key, onProgress = () => {}, signal) {
   if (file.type.startsWith('image/')) {
     const small = await shrinkImage(file);
     return { inlineData: { mimeType: small.type || 'image/jpeg', data: await toBase64(small) } };
+  }
+  if (file.type.startsWith('audio/')) {
+    return { inlineData: { mimeType: file.type, data: await toBase64(file) } };
   }
   const mimeType = videoMime(file.type);
   if (file.size <= INLINE_LIMIT) {
     return { inlineData: { mimeType, data: await toBase64(file) } };
   }
-  return uploadFile(key, file, mimeType);
+  return uploadFile(key, file, mimeType, onProgress, signal);
 }

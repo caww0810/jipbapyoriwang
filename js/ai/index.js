@@ -12,11 +12,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // 사진·영상 파일과 글을 함께 보내고, JSON 결과를 받아 객체로 돌려준다.
 // Google 쪽이 붐비면(503) 잠시 뒤 다시 하고, 그래도 안 되면 다른 AI 버전으로 넘어간다 (D20).
 // onStatus(kind, info) 로 화면에 진행 상황을 알린다.
-export async function analyze({ system, instruction, files = [], text = '', onStatus = () => {} }) {
+export async function analyze({ system, instruction, files = [], text = '', onStatus = () => {}, signal }) {
   const s = await getSetting('app', DEFAULT_SETTINGS);
   if (!s.geminiKey) throw new GeminiError('nokey', 'no key');
   const parts = [];
-  for (const f of files) parts.push(await fileToPart(f, s.geminiKey));
+  for (const f of files) {
+    if (f.size > 14 * 1048576) onStatus('upload', { pct: 0, mb: Math.round(f.size / 1048576) });
+    parts.push(await fileToPart(f, s.geminiKey, onStatus, signal));
+  }
   if (text) parts.push({ text: `사용자 메모:\n${text}` });
   parts.push({ text: instruction });
 
@@ -25,13 +28,14 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
   for (let m = 0; m < models.length; m++) {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        if (m > 0 || attempt > 0) onStatus('retry', { model: models[m], attempt, index: m });
-        const raw = await generate({ key: s.geminiKey, model: models[m], parts, system, language: aiLanguageName(), json: true });
+        if (signal?.aborted) throw new GeminiError('cancelled', 'cancelled');
+        onStatus(m > 0 || attempt > 0 ? 'retry' : 'thinking', { model: models[m], attempt, index: m });
+        const raw = await generate({ key: s.geminiKey, model: models[m], parts, system, language: aiLanguageName(), json: true, signal });
         return parseJson(raw);
       } catch (e) {
         lastError = e;
         if (e.kind === 'busy' && attempt === 0) { await wait(4000); continue; }
-        if (e.kind === 'busy' || e.kind === 'quota' || (e.kind === 'other' && /not found|not supported/i.test(e.message))) break; // 다음 AI 버전으로
+        if (e.kind === 'busy' || e.kind === 'quota' || e.kind === 'timeout' || (e.kind === 'other' && /not found|not supported/i.test(e.message))) break; // 다음 AI 버전으로
         throw e;
       }
     }

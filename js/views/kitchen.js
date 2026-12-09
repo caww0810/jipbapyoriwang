@@ -4,6 +4,7 @@ import { t } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_KITCHEN } from '../defaults.js';
 import { captureBox } from './capture.js';
+import { workingPanel } from './working.js';
 import { analyze, cleanList } from '../ai/index.js';
 import * as prompt from '../prompts/kitchen.js';
 
@@ -64,21 +65,24 @@ export async function render() {
   // ② AI가 보는 중
   const run = async ({ files, text }) => {
     const isVideo = files.some((f) => f.type.startsWith('video/'));
-    const msg = h('p', {}, t(isVideo ? 'kitchen.workingVideo' : 'kitchen.working'));
-    fill(root, h('div', { class: 'working' }, h('div', { class: 'spinner', 'aria-hidden': 'true' }), msg));
+    const isVoice = files.some((f) => f.type.startsWith('audio/'));
+    const panel = workingPanel({ firstText: t(isVideo ? 'kitchen.workingVideo' : isVoice ? 'kitchen.workingVoice' : 'kitchen.working'), onCancel: drawMain });
+    fill(root, panel.el);
     try {
       const result = await analyze({
         system: prompt.SYSTEM, instruction: prompt.INSTRUCTION, files, text,
-        onStatus: () => { msg.textContent = t('ai.retrying'); }
+        onStatus: panel.update, signal: panel.signal
       });
       drawReview(result);
     } catch (e) {
-      drawError(e);
+      if (e.kind !== 'cancelled') drawError(e);
+    } finally {
+      panel.stop();
     }
   };
 
   const drawError = (e) => {
-    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota' };
+    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout' };
     fill(root, h('div', { class: 'working' },
       h('p', { class: 'status error' }, map[e.kind] ? t(map[e.kind]) : t('ai.fail', { message: e.message })),
       e.kind === 'nokey' || e.kind === 'badkey'

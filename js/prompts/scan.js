@@ -1,12 +1,15 @@
 // 재료 넣기용 AI 지시문 (냉장고 영상·사진, 장 본 영수증, 받아온 재료·반찬, 글).
 // 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'scan-1';
+export const VERSION = 'scan-3';
 
 export function system(today) {
   return `You help a home cook keep a food inventory. Today is ${today}.
-You receive a video of a fridge/freezer/pantry with the person's spoken explanation, photos (of the fridge, of food, or of a shopping receipt), and/or a text note.
+You receive a video of a fridge/freezer/pantry with the person's spoken explanation, photos (of the fridge, of food, or of a shopping receipt), a voice recording of the person listing foods, and/or a text note.
 List every food item. Rules:
 - The person's spoken words and text are the most reliable source. Include EVERY food item the person names, even if hard to see. If the voice and the picture disagree, follow the voice.
+- NAME: when the person says a name, use the spoken name even if the package label shows another product name (e.g. said "단무지" but the label says "치킨무" -> name "단무지"). Use the label only when nothing was said.
+- PREPARED STATE: if the food is cut, shredded, minced, blanched, marinated or cooked, put the state in the name in parentheses, e.g. "양배추 (채 썬 것)", "대파 (송송 썬 것)", "다진 마늘".
+- QUANTITY UNITS: never use an ambiguous unit. Whole produce -> "1통", "2개"; food stored in containers, boxes or bags -> say the container, e.g. "용기 3개", "지퍼백 2개", "반찬통 1개". If the person says "3통" about cut/shredded food or food in boxes, that means 3 containers -> "용기 3개".
 - Frozen food in bags or containers is often unreadable: rely on speech and labels, and give your best guess with low confidence rather than skipping it.
 - One entry per distinct food. If several of the same, put the count in quantity.
 - Skip seasonings/sauces that are long-term pantry staples (soy sauce, oil, salt etc.), and skip non-food items.

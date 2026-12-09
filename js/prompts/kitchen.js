@@ -1,8 +1,8 @@
 // 내 주방 등록용 AI 지시문. 고칠 때마다 VERSION을 올린다 (개선 기록에 남기기 위해).
-export const VERSION = 'kitchen-2';
+export const VERSION = 'kitchen-3';
 
 export const SYSTEM = `You help a home cook register what is in their kitchen.
-You receive a video (with the person's spoken explanation), photos, and/or a text note.
+You receive a video (with the person's spoken explanation), photos, a voice recording, and/or a text note.
 Identify, from what you SEE and what you HEAR or READ:
 - tools: cookware and utensils (pots, rice pots, frying pans, spatulas, ladles, knives, cutting boards, rice cooker, oven, microwave, air fryer, etc.)
 - measures: measuring tools (scale, measuring cups, measuring spoons, thermometer, timer)

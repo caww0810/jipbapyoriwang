@@ -28,7 +28,8 @@ export default {
     tips: '잘 알아보게 하는 법: ① 한 칸에 5초 이상 천천히 ② 냉동실 봉지는 꼭 말로 이름을 ③ 한 번에 한 칸(냉장실, 냉동실 따로) ④ 30~60초.',
     working: 'AI가 재료를 찾고 있어요…',
     workingVideo: 'AI가 영상을 보고 듣는 중이에요. 30초~1분쯤 걸려요.',
-    reviewIntro: '찾은 재료 {count}개예요. 틀린 것은 고치고, 아닌 것은 체크를 푸세요. 소비기한이 "추정"인 것은 날짜를 한 번 봐 주세요.',
+    workingVoice: 'AI가 말씀을 듣고 있어요…',
+    reviewIntro: '찾은 재료 {count}개예요. 아닌 것은 체크를 풀고, 틀린 것은 눌러서 고치세요. 노란 줄은 AI가 확실하지 않은 것이에요.',
     reviewNone: '재료를 찾지 못했어요. 빠진 것을 직접 더하거나 다시 찍어 주세요.',
     include: '넣기',
     name: '이름',
@@ -41,6 +42,9 @@ export default {
     unsure: '확실하지 않음',
     addMissing: '+ 빠진 것 더하기',
     save: '체크한 것 재고에 저장',
+    saveCount: '체크한 {count}개 재고에 저장',
+    edit: '고치기',
+    done: '접기',
     cancel: '저장하지 않고 돌아가기',
     back: '돌아가기',
     saved: '{count}개를 재고에 저장했어요'
@@ -67,6 +71,15 @@ export default {
     used: '다 씀',
     removed: '{name} 뺐어요'
   },
+  working: {
+    upload: '영상을 Google에 올리는 중… {pct}% ({mb}MB)',
+    preparing: 'Google이 영상을 읽을 준비를 하는 중…',
+    thinking: 'AI가 보고 듣는 중이에요…',
+    retry: 'Google AI가 붐벼서 다른 버전으로 다시 하는 중… ({n}번째)',
+    elapsed: '{sec}초 지남',
+    slowTip: '오래 걸리면 영상이 큰 경우가 많아요. 아이폰 설정 → 카메라 → 비디오 녹화를 "1080p HD, 30fps"로 바꾸고, 한 번에 30~60초만 찍으면 훨씬 빨라져요.',
+    cancel: '그만하고 돌아가기'
+  },
   capture: {
     video: '영상 찍기',
     videoSub: '비추면서 말로 설명',
@@ -74,6 +87,14 @@ export default {
     photoSub: '여러 장 가능',
     text: '글로 적기',
     textSub: '받아쓰기 가능',
+    voice: '말로 하기',
+    recording: '듣고 있어요',
+    recordingHint: '재료나 도구 이름을 편하게 말해 주세요. 예: "두부 한 모 12일까지, 어머니가 주신 김치 한 통, 냉동실에 고기만두 한 봉지". 다 말했으면 아래 버튼을 누르세요.',
+    stop: '다 말했어요',
+    stopSub: 'AI에게 보내기',
+    cancel: '취소',
+    noMic: '이 화면에서는 녹음을 쓸 수 없어요. 글로 적기에서 키보드의 마이크 버튼으로 말해 주세요.',
+    micDenied: '마이크 사용이 허락되지 않았어요. 다시 누르고 "허용"을 눌러 주세요. 계속 안 되면 아이폰 설정에서 마이크 권한을 확인해 주세요.',
     textPlaceholder: '예: 프라이팬 28cm, 뒤집개, 계량컵 있어요. 게는 안 먹어요.',
     send: 'AI에게 보내기'
   },
@@ -85,6 +106,7 @@ export default {
     fail: 'AI가 답하지 못했어요. 잠시 뒤 다시 해 주세요. ({message})',
     busy: 'Google AI가 지금 붐벼요 (사용자가 몰리는 시간). 몇 번 다시 해 봤지만 안 됐어요. 5~10분 뒤 다시 해 주세요.',
     quota: '오늘(또는 1분 동안) 쓸 수 있는 무료 사용량을 다 썼어요. 잠시 뒤나 내일 다시 해 주세요.',
+    timeout: 'AI가 2분 넘게 답하지 않았어요. 영상을 더 짧게(30초 정도) 찍어 다시 해 주세요.',
     retrying: 'Google AI가 붐벼서 다시 시도하는 중이에요… 조금만 기다려 주세요.',
     goSettings: '설정으로 가기'
   },
@@ -108,6 +130,7 @@ export default {
     resetConfirm: '내 주방 설정을 처음 기본값으로 되돌릴까요?',
     working: 'AI가 살펴보고 있어요…',
     workingVideo: 'AI가 영상을 보고 듣는 중이에요. 30초~1분쯤 걸려요.',
+    workingVoice: 'AI가 말씀을 듣고 있어요…',
     reviewIntro: '새로 찾은 {count}개예요. 맞지 않는 것은 체크를 풀고 추가하세요.',
     reviewNone: '새로 추가할 것을 찾지 못했어요. 이미 등록돼 있거나 잘 안 보였을 수 있어요.',
     unsure: '확실하지 않은 것 (추가하지 않음)',
