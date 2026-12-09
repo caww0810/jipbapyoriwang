@@ -72,3 +72,46 @@ export async function generate({ key, model, parts, system, language, json = fal
   });
   return (res.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
 }
+
+// 큰 영상은 요청에 바로 담을 수 없어서(약 20MB 한도) Google 쪽에 먼저 올린 뒤 주소로 가리킨다 (Files API).
+// 올린 파일은 Google이 48시간 뒤 자동으로 지운다.
+export async function uploadFile(key, blob, mimeType) {
+  if (!key) throw new GeminiError('nokey', 'no key');
+  let start;
+  try {
+    start = await fetch(`${BASE.replace('/v1beta', '/upload/v1beta')}/files`, {
+      method: 'POST',
+      headers: {
+        'x-goog-api-key': key,
+        'X-Goog-Upload-Protocol': 'resumable',
+        'X-Goog-Upload-Command': 'start',
+        'X-Goog-Upload-Header-Content-Length': String(blob.size),
+        'X-Goog-Upload-Header-Content-Type': mimeType,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ file: { display_name: 'jipbapyoriwang-upload' } })
+    });
+  } catch (e) {
+    throw new GeminiError('offline', e.message);
+  }
+  if (!start.ok) {
+    const body = await start.json().catch(() => ({}));
+    const msg = body?.error?.message || `HTTP ${start.status}`;
+    throw new GeminiError(/api key/i.test(msg) ? 'badkey' : 'other', msg);
+  }
+  const uploadUrl = start.headers.get('x-goog-upload-url');
+  if (!uploadUrl) throw new GeminiError('toobig', 'upload url not readable');
+  const done = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: { 'X-Goog-Upload-Offset': '0', 'X-Goog-Upload-Command': 'upload, finalize' },
+    body: blob
+  }).then((r) => r.json());
+  let file = done.file;
+  // 영상은 Google 쪽에서 읽을 준비가 끝날 때까지 몇 초 걸린다.
+  for (let i = 0; i < 60 && file && file.state === 'PROCESSING'; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    file = await call(`/${file.name}`, key);
+  }
+  if (!file || file.state === 'FAILED') throw new GeminiError('other', 'file processing failed');
+  return { fileData: { mimeType: file.mimeType || mimeType, fileUri: file.uri } };
+}

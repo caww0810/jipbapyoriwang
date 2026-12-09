@@ -127,3 +127,42 @@ textarea.input { resize: vertical; line-height: 1.5; }
   opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 20;
 }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* 입력 상자 (영상 · 사진 · 글) */
+.capture { border: 2px solid var(--accent); }
+.big-btn {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  min-height: 72px; padding: 12px 14px; margin-top: 10px;
+  font: inherit; text-align: left; color: var(--text);
+  background: #F3E6D8; border: none; border-radius: 12px; cursor: pointer;
+}
+.big-btn:active { transform: scale(0.98); }
+.big-btn.primary { background: var(--accent); color: #fff; min-height: 84px; }
+.big-btn-icon { font-size: 1.9rem; }
+.big-btn-text { display: flex; flex-direction: column; gap: 2px; }
+.big-btn-text strong { font-size: 1.1rem; }
+.big-btn-text small { font-size: 0.85rem; opacity: 0.8; }
+.big-row { display: flex; gap: 10px; }
+.big-row .big-btn { flex: 1; }
+.text-box { margin-top: 10px; }
+
+/* AI 작업 중 · 결과 확인 */
+.working { text-align: center; padding: 48px 16px; }
+.working p { font-size: 1.05rem; line-height: 1.6; }
+.spinner {
+  width: 48px; height: 48px; margin: 0 auto 16px;
+  border: 5px solid #F3E6D8; border-top-color: var(--accent); border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.checklist { display: flex; flex-direction: column; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.check:last-child { border-bottom: none; }
+.check input { width: 24px; height: 24px; accent-color: var(--accent); }
+.link-btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* 고급 설정 (접어 두기) */
+.advanced summary { font-weight: 700; cursor: pointer; min-height: 32px; color: var(--muted); }
+.advanced[open] summary { margin-bottom: 8px; }
+.big-row .big-btn { flex-direction: column; justify-content: center; text-align: center; gap: 4px; }
+.big-row .big-btn-text { align-items: center; }

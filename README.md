@@ -5,7 +5,7 @@
 냉장고를 말로 설명하며 동영상으로 찍으면, 재료와 소비기한을 재고로 기록하고, 소비기한이 임박한 재료를 먼저 쓰는 요리를 종류별로 추천하고, 내 조리 도구에 맞춘 2인분 레시피를 보여 줍니다.
 
 - 앱 주소: 아직 없음 (GitHub Pages를 켜면 https://caww0810.github.io/jipbapyoriwang)
-- 현재 버전: 0.1.0-a1 (v0.1 첫 뼈대)
+- 현재 버전: 0.1.0-a2 (v0.1 뼈대 + 내 주방 영상 등록)
 
 ## 기록 문서
 
@@ -32,6 +32,8 @@
 | `js/i18n/` | 화면 문구 (언어별 파일, 지금은 `ko.js`) |
 | `js/store.js` | 기기 안 저장소 (IndexedDB) |
 | `js/defaults.js` | 내 주방 기본값 |
-| `js/ai/gemini.js` | Gemini 연결 |
+| `js/ai/` | AI 연결 (`index.js` 엔진 선택, `gemini.js`) |
+| `js/prompts/` | AI 지시문 (파일마다 버전) |
+| `js/media.js` | 사진 줄이기, 큰 영상 올리기 |
 | `js/views/` | 화면별 코드 |
 | `icons/`, `tools/make-icons.js` | 앱 아이콘과 PNG 만드는 도구 |

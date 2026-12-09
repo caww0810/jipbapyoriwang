@@ -1,4 +1,4 @@
-// 설정: 언어, AI 엔진, Gemini API 키(기기에만 저장), 연결 테스트, 모델 선택.
+// 설정: 언어, AI 엔진, Gemini 키(기기에만 저장). 키를 저장하면 바로 확인하고 AI 버전도 자동으로 고른다.
 import { h, section, toast } from '../ui.js';
 import { t, LANGUAGES, languageName, setLanguage } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
@@ -8,7 +8,7 @@ import { listModels, pickDefaultModel } from '../ai/gemini.js';
 
 export async function render({ rerender }) {
   const s = await getSetting('app', DEFAULT_SETTINGS);
-  let models = s.geminiModel ? [{ id: s.geminiModel, label: s.geminiModel }] : [];
+  let models = s.geminiModel ? [{ id: s.geminiModel }] : [];
   const save = () => setSetting('app', s);
 
   const keyInput = h('input', {
@@ -24,39 +24,50 @@ export async function render({ rerender }) {
     }
   }, t('settings.show'));
 
-  const status = h('p', { class: 'status', role: 'status' });
-  const modelSelect = h('select', {
-    class: 'input',
-    onchange: (e) => { s.geminiModel = e.target.value; save(); }
-  });
-  const fillModels = () => {
-    modelSelect.replaceChildren(
-      ...(models.length ? [] : [h('option', { value: '' }, t('settings.modelNone'))]),
-      ...models.map((m) => h('option', { value: m.id, selected: m.id === s.geminiModel }, m.id))
-    );
-  };
+  const status = h('p', { class: 'status', role: 'status' },
+    s.geminiKey && s.geminiModel ? t('settings.keyReady') : '');
+  if (s.geminiKey && s.geminiModel) status.className = 'status ok';
+
+  const modelSelect = h('select', { class: 'input', onchange: (e) => { s.geminiModel = e.target.value; save(); } });
+  const fillModels = () => modelSelect.replaceChildren(
+    ...(models.length ? [] : [h('option', { value: '' }, t('settings.modelAuto'))]),
+    ...models.map((m) => h('option', { value: m.id, selected: m.id === s.geminiModel }, m.id))
+  );
   fillModels();
 
-  const test = async () => {
+  // 저장하고 바로 확인: 키로 Google에 'AI 목록'만 물어본다 (사용 한도를 거의 쓰지 않음).
+  const saveAndCheck = async () => {
+    s.geminiKey = keyInput.value.trim();
+    await save();
     status.className = 'status';
-    status.textContent = t('settings.testing');
+    if (!s.geminiKey) { status.textContent = t('settings.keyEmpty'); return; }
+    status.textContent = t('settings.checking');
     try {
       models = await listModels(s.geminiKey);
-      if (!models.some((m) => m.id === s.geminiModel)) {
-        s.geminiModel = pickDefaultModel(models);
-        await save();
-      }
-      fillModels();
+      if (!models.some((m) => m.id === s.geminiModel)) s.geminiModel = pickDefaultModel(models);
+      await save(); fillModels();
       status.className = 'status ok';
-      status.textContent = t('settings.testOk', { count: models.length });
+      status.textContent = t('settings.keyReady');
+      toast(t('settings.keySaved'));
     } catch (e) {
-      const map = { nokey: 'settings.testNoKey', badkey: 'settings.testBadKey', offline: 'settings.testOffline' };
+      const map = { badkey: 'settings.keyBad', offline: 'settings.offline' };
       status.className = 'status error';
-      status.textContent = map[e.kind] ? t(map[e.kind]) : t('settings.testFail', { message: e.message });
+      status.textContent = map[e.kind] ? t(map[e.kind]) : t('settings.checkFail', { message: e.message });
     }
   };
 
   return h('div', {},
+    section(t('settings.geminiKey'),
+      h('p', { class: 'hint' }, t('settings.geminiKeyHint')),
+      h('div', { class: 'row' }, keyInput, showBtn),
+      h('button', { class: 'btn primary wide', onclick: saveAndCheck }, t('settings.saveAndCheck')),
+      status
+    ),
+    section(t('settings.engine'),
+      h('p', { class: 'hint' }, t('settings.engineHint')),
+      h('label', { class: 'radio' }, h('input', { type: 'radio', name: 'engine', checked: true }), t('settings.engineGemini')),
+      h('label', { class: 'radio disabled' }, h('input', { type: 'radio', name: 'engine', disabled: true }), t('settings.engineClaude'))
+    ),
     section(t('settings.language'),
       h('select', {
         class: 'input',
@@ -64,40 +75,18 @@ export async function render({ rerender }) {
       }, LANGUAGES.map((code) => h('option', { value: code, selected: code === s.language }, languageName(code)))),
       h('p', { class: 'hint' }, t('settings.languageHint'))
     ),
-    section(t('settings.engine'),
-      h('label', { class: 'radio' },
-        h('input', { type: 'radio', name: 'engine', checked: true }), t('settings.engineGemini')),
-      h('label', { class: 'radio disabled' },
-        h('input', { type: 'radio', name: 'engine', disabled: true }), t('settings.engineClaude'))
-    ),
-    section(t('settings.geminiKey'),
-      h('p', { class: 'hint' }, t('settings.geminiKeyHint')),
-      h('div', { class: 'row' }, keyInput, showBtn),
-      h('div', { class: 'row' },
-        h('button', {
-          class: 'btn primary',
-          onclick: async () => { s.geminiKey = keyInput.value.trim(); await save(); toast(t('settings.keySaved')); }
-        }, t('settings.save')),
-        h('button', {
-          class: 'btn ghost',
-          onclick: async () => {
-            s.geminiKey = ''; s.geminiModel = ''; keyInput.value = ''; models = [];
-            await save(); fillModels(); status.textContent = ''; toast(t('settings.keyCleared'));
-          }
-        }, t('settings.clearKey'))
-      ),
-      h('button', { class: 'btn wide', onclick: test }, t('settings.test')),
-      status
-    ),
-    section(t('settings.model'),
-      modelSelect,
-      h('p', { class: 'hint' }, t('settings.modelHint'))
-    ),
     section(t('settings.privacy'),
       h('p', { class: 'hint' }, t('settings.privacyText')),
       h('p', { class: 'hint' }, t('settings.storageText'))
     ),
-    section(t('settings.about'),
+    h('details', { class: 'card advanced' },
+      h('summary', {}, t('settings.advanced')),
+      h('p', { class: 'hint' }, t('settings.modelHint')),
+      modelSelect,
+      h('button', {
+        class: 'btn ghost wide',
+        onclick: async () => { s.geminiKey = ''; s.geminiModel = ''; keyInput.value = ''; models = []; await save(); fillModels(); status.textContent = ''; toast(t('settings.keyCleared')); }
+      }, t('settings.clearKey')),
       h('p', { class: 'hint' }, `${t('app.name')} · ${t('app.version', { version: APP_VERSION })}`)
     )
   );
