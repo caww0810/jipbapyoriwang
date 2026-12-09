@@ -52,7 +52,7 @@ export function recommend({ ctx, want, type, soonFirst, avoid = [], relaxed = fa
 - 가진 재료가 주재료가 되는 요리를 고르고, 없는 재료가 한두 개 있어도 괜찮음.${avoid.length ? `\n- 방금 보여 준 요리는 빼기: ${avoid.join(', ')}` : ''}
 - 반드시 ${COUNT}가지를 채울 것. 딱 맞는 요리가 없으면 없는 재료가 더 있어도 되니 가진 재료를 하나라도 쓰는 흔한 요리를 고르기. 빈 목록은 안 됨.${relaxed ? '\n- (다시 묻는 중) 조건을 느슨하게: 종류·기한 조건을 무시해도 되니 꼭 요리 이름을 주세요.' : ''}
 - cuisine: 식당 예약 앱처럼 알기 쉬운 분류를 ${CUISINES.join(", ")} 중에서. 딱 맞지 않으면 가장 가까운 것, 필요하면 둘까지 "한식·분식"처럼. "퓨전"은 쓰지 말 것.
-JSON: {"dishes":[{"name":string,"cuisine":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string],"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
+JSON: {"dishes":[{"name":string,"cuisine":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string] (재료 이름만 짧게, 설명·괄호 없이),"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
 }
 
 export function recipe({ ctx, dish }) {
