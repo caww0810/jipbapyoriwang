@@ -1,9 +1,9 @@
 // 공통 입력 상자: 영상 · 사진 · 말 · 글. 내 주방 등록과 냉장고(재료 넣기)에서 같은 것을 쓴다 (D17, D22).
 import { h, fill } from '../ui.js';
 import { t } from '../i18n/index.js';
-import { startRecording } from '../recorder.js';
+import { startRecording, toWavMany, keepScreenOn } from '../recorder.js';
 
-const MAX_SECONDS = 180;
+const MAX_SECONDS = 300; // 말로 하기 최대 5분 (D41)
 
 // onSubmit({ files, text }) 를 부른다.
 export function captureBox({ title, hint, onSubmit }) {
@@ -80,37 +80,75 @@ export function captureBox({ title, hint, onSubmit }) {
   };
 
   // 말로 하기: 누르면 녹음 시작, "다 말했어요"를 누르면 AI에게 보낸다.
+  // 화면이 꺼지거나 다른 앱으로 나가 녹음이 멈추면, 지금까지 녹음한 것을 지키고 "이어서 말하기"를 보여 준다 (D41).
+  let segments = []; // 녹음 토막들
+  let used = 0; // 지금까지 녹음한 초
+  const fmt = (sec) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+
   const record = async () => {
     let rec;
+    let timer;
+    let release = () => {};
+    let ended = false;
+    const endSegment = async () => {
+      if (ended) return;
+      ended = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      release();
+      try { segments.push(await rec.stop()); } catch (_) { /* 토막 없음 */ }
+    };
+    const onHide = () => { if (document.hidden) interrupted(); };
+    const interrupted = async () => { await endSegment(); drawPaused(); };
     try {
-      rec = await startRecording();
+      rec = await startRecording({ onInterrupted: interrupted });
     } catch (e) {
       drawButtons(t(e.kind === 'micdenied' ? 'capture.micDenied' : 'capture.noMic'));
       return;
     }
-    let sec = 0;
-    const clock = h('span', { class: 'rec-clock' }, '0:00');
-    const timer = setInterval(() => {
-      sec++;
-      clock.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
-      if (sec >= MAX_SECONDS) finish();
-    }, 1000);
-    const finish = async () => {
-      clearInterval(timer);
-      const file = await rec.stop();
-      drawButtons();
-      onSubmit({ files: [file], text: textArea.value.trim() });
+    release = await keepScreenOn();
+    document.addEventListener('visibilitychange', onHide);
+    const clock = h('span', { class: 'rec-clock' }, '');
+    const left = h('p', { class: 'hint rec-left' }, '');
+    const tick = () => {
+      clock.textContent = `${fmt(used)} / ${fmt(MAX_SECONDS)}`;
+      const remain = MAX_SECONDS - used;
+      left.textContent = remain <= 30 ? t('capture.secondsLeft', { sec: remain }) : '';
     };
+    tick();
+    timer = setInterval(() => { used++; tick(); if (used >= MAX_SECONDS) finish(); }, 1000);
+    const finish = async () => { await endSegment(); send(); };
     fill(box,
-      h('h2', {}, t('capture.recording')),
+      h('h2', {}, segments.length ? t('capture.recordingMore') : t('capture.recording')),
       h('p', { class: 'hint' }, t('capture.recordingHint')),
       h('div', { class: 'rec-live' }, h('span', { class: 'rec-dot', 'aria-hidden': 'true' }), clock),
+      left,
       h('button', { class: 'big-btn primary rec-stop', onclick: finish },
         h('span', { class: 'big-btn-icon', 'aria-hidden': 'true' }, '■'),
         h('span', { class: 'big-btn-text' }, h('strong', {}, t('capture.stop')), h('small', {}, t('capture.stopSub')))),
-      h('button', { class: 'btn ghost wide', onclick: () => { clearInterval(timer); rec.cancel(); drawButtons(); } }, t('capture.cancel'))
+      h('button', { class: 'btn ghost wide', onclick: async () => { await endSegment(); resetVoice(); drawButtons(); } }, t('capture.cancel'))
     );
   };
+
+  const resetVoice = () => { segments = []; used = 0; };
+  const send = async () => {
+    const parts = segments;
+    resetVoice();
+    drawButtons();
+    if (!parts.length) return;
+    onSubmit({ files: [await toWavMany(parts)], text: textArea.value.trim() });
+  };
+
+  // 녹음이 저절로 멈췄을 때: 지금까지 녹음한 것은 그대로. 이어서 말하거나 지금까지 보내기.
+  const drawPaused = () => fill(box,
+    h('h2', {}, t('capture.pausedTitle')),
+    h('p', { class: 'hint' }, t('capture.pausedHint', { time: fmt(used) })),
+    used < MAX_SECONDS ? h('button', { class: 'big-btn primary', onclick: record },
+      h('span', { class: 'big-btn-icon', 'aria-hidden': 'true' }, '🎤'),
+      h('span', { class: 'big-btn-text' }, h('strong', {}, t('capture.resume')), h('small', {}, t('capture.resumeSub', { sec: MAX_SECONDS - used })))) : null,
+    h('button', { class: 'btn primary wide', onclick: send }, t('capture.sendSoFar')),
+    h('button', { class: 'btn ghost wide', onclick: () => { resetVoice(); drawButtons(); } }, t('capture.cancel'))
+  );
 
   drawButtons();
   return box;
