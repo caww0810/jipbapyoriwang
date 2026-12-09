@@ -235,3 +235,22 @@ input.input.date::-webkit-date-and-time-value { text-align: left; }
 .sticky-save { position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 8px); box-shadow: 0 4px 14px #0002; z-index: 4; }
 .list-title { font-size: 1.05rem; margin: 18px 4px 8px; }
 label.review-row { cursor: pointer; }
+
+/* 재고: 검색 · 분류 · 펼쳐 고치기 */
+.search-bar { position: sticky; top: calc(env(safe-area-inset-top) + 56px); z-index: 4; background: var(--bg); padding: 4px 0 2px; margin: -4px 0 0; }
+.search-wrap { position: relative; margin-bottom: 8px; }
+.input.search { padding-right: 44px; font-size: 1.05rem; border-radius: 999px; padding-left: 18px; }
+.search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: none; border-radius: 50%; background: #F3E6D8; font-size: 1.2rem; color: var(--muted); }
+.search-clear[hidden] { display: none; }
+.filter.warn:not(.active) { border-color: #E8A33A; color: #C27500; font-weight: 700; }
+.count-line { margin: 0 0 6px; min-height: 0; }
+.inv-item { flex-direction: column; align-items: stretch; padding: 0; }
+.inv-line { display: flex; align-items: center; gap: 10px; padding: 12px; cursor: pointer; min-height: 60px; }
+.chev { color: var(--muted); width: 14px; text-align: center; }
+.inv-editor { padding: 0 12px 12px; }
+.inv-editor .row-editor { padding: 8px 0 0; }
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.quick .btn { padding: 0 4px; min-height: 44px; }
+.btn.danger { background: var(--error); color: #fff; }
+.toast.has-action { display: flex; align-items: center; gap: 12px; pointer-events: auto; }
+.toast-btn { border: none; background: transparent; color: #FFD25A; font: inherit; font-weight: 700; padding: 4px 6px; }

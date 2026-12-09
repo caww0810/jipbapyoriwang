@@ -43,12 +43,13 @@ async function show() {
 }
 
 async function start() {
+  window.__jipbapStarted = true; // index.html의 '시작 확인'이 이걸 본다
   const s = await getSetting('app', DEFAULT_SETTINGS);
   await setLanguage(s.language);
   window.addEventListener('hashchange', show);
   await show();
   requestPersistence();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
 
 start();

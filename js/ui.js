@@ -16,12 +16,17 @@ export function h(tag, attrs = {}, ...children) {
 }
 
 let toastTimer;
-export function toast(message) {
+// action: { label, onclick } 을 주면 알림 안에 버튼(예: 되돌리기)이 생긴다.
+export function toast(message, action) {
   const el = document.getElementById('toast');
-  el.textContent = message;
+  el.replaceChildren(document.createTextNode(message));
+  if (action) {
+    el.append(h('button', { class: 'toast-btn', onclick: () => { el.classList.remove('show'); action.onclick(); } }, action.label));
+  }
+  el.classList.toggle('has-action', !!action);
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  toastTimer = setTimeout(() => el.classList.remove('show'), action ? 5000 : 2200);
 }
 
 export function section(title, ...children) {
