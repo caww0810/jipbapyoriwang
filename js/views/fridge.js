@@ -19,9 +19,20 @@ export async function render() {
 
   // 보내던 것 이어 하기 (D33): 아이폰은 앱을 나가면 보내던 요청을 끊거나 앱을 다시 시작한다.
   // 그래서 보내기 전에 사진·영상·글을 기기에 잠시 보관해 두고, 결과를 저장하거나 지우면 없앤다.
-  const savePending = (files, text) => setSetting('pending', {
-    at: Date.now(), text, files: files.map((f) => ({ blob: f, name: f.name || 'file', type: f.type }))
-  }).catch(() => {});
+  // 아이폰은 카메라로 찍은 파일을 '임시 파일 주소'로만 넘겨줘서, 나중에 그 주소의 파일이 지워질 수 있다.
+  // 그래서 주소가 아니라 내용(바이트)을 복사해서 보관한다 (D36).
+  const savePending = async (files, text) => {
+    try {
+      const copies = await Promise.all(files.map(async (f) => ({
+        // 아주 큰 영상(150MB 넘음)은 메모리가 모자랄 수 있어 복사하지 않음
+        blob: f.size > 150 * 1048576 ? f : new Blob([await f.arrayBuffer()], { type: f.type }), name: f.name || 'file', type: f.type
+      })));
+      await setSetting('pending', { at: Date.now(), text, files: copies });
+      return copies.map((c) => new File([c.blob], c.name, { type: c.type }));
+    } catch (_) {
+      return files;
+    }
+  };
   const clearPending = () => setSetting('pending', null).catch(() => {});
   const loadPending = async () => {
     try { const p = await getSetting('pending', null); return p && p.at ? p : null; } catch (_) { return null; }
@@ -53,13 +64,14 @@ export async function render() {
     );
   };
 
-  const run = async ({ files, text }) => {
+  const run = async ({ files: picked, text }) => {
+    let files = picked;
     const isVideo = files.some((f) => f.type.startsWith('video/'));
     const isVoice = files.some((f) => f.type.startsWith('audio/'));
     const input = isVideo ? 'video' : isVoice ? 'voice' : files.length ? 'photo' : 'text';
     const panel = workingPanel({ firstText: t(isVideo ? 'fridge.workingVideo' : isVoice ? 'fridge.workingVoice' : 'fridge.working'), onCancel: async () => { await clearPending(); drawMain(); }, input });
     fill(root, panel.el);
-    await savePending(files, text);
+    files = await savePending(files, text);
     const stats = {};
     try {
       const result = await analyze({
@@ -92,20 +104,25 @@ export async function render() {
       await setSetting('pending', { at: Date.now(), result: { items, gear, meta } }).catch(() => {});
       drawReview(items, gear, meta);
     } catch (e) {
-      if (e.kind !== 'cancelled') drawError(e);
+      if (e.name === 'NotFoundError' || e.name === 'NotReadableError') {
+        // 보관해 둔 사진·영상을 아이폰이 지워서 읽을 수 없음 → 보관본을 비우고 다시 찍도록 안내
+        await clearPending();
+        drawError({ kind: 'lost', message: `${e.name}: ${e.message}` });
+      } else if (e.kind !== 'cancelled') drawError(e);
     } finally {
       panel.stop();
     }
   };
 
   const drawError = (e) => {
-    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout', nomodel: 'ai.noModel' };
+    const map = { nokey: 'ai.noKey', badkey: 'ai.badKey', offline: 'ai.offline', toobig: 'ai.tooBig', busy: 'ai.busy', quota: 'ai.quota', timeout: 'ai.timeout', nomodel: 'ai.noModel', lost: 'ai.lost' };
     // 영어 원문 오류는 바로 보여 주지 않고, 쉬운 말 + 접어 둔 '자세히'에만 (D35)
     fill(root, h('div', { class: 'working' },
       h('p', { class: 'status error' }, t(map[e.kind] || 'ai.fail')),
-      h('p', { class: 'hint' }, t('ai.keptNote')),
+      e.kind === 'lost' ? null : h('p', { class: 'hint' }, t('ai.keptNote')),
       !map[e.kind] || e.kind === 'nomodel' ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, e.message)) : null,
       e.kind === 'nokey' || e.kind === 'badkey' || e.kind === 'nomodel' ? h('a', { class: 'btn primary wide link-btn', href: '#settings' }, t('ai.goSettings'))
+        : e.kind === 'lost' ? null
         : h('button', { class: 'btn primary wide', onclick: async () => { const p = await loadPending(); if (p && !p.result) run({ files: pendingFiles(p), text: p.text || '' }); else drawMain(); } }, t('fridge.pendingResend')),
       h('button', { class: 'btn ghost wide', onclick: drawMain }, t('fridge.back'))
     ));

@@ -52,7 +52,7 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
   for (const p of plan) {
     if (signal?.aborted) throw new GeminiError('cancelled', 'cancelled');
     if (p.step === 'lastTry') {
-      if (mainError?.kind !== 'busy') break; // 붐빔이 아닌 이유(한도·시간 초과)면 마지막 재시도는 의미 없음
+      if (mainError?.kind !== 'busy') break; // 붐빔이 아닌 이유면 마지막 재시도는 의미 없음
       onStatus('lastTry', {});
       await wait(3000);
     } else {
@@ -80,10 +80,19 @@ export async function analyze({ system, instruction, files = [], text = '', onSt
         reason = e.kind === 'timeout' ? 'slow' : e.kind === 'quota' ? 'quota' : 'busy';
         continue; // 다음 AI 버전으로
       }
+      if (e.kind === 'other') {
+        // 알 수 없는 이유(빈 답, 답을 못 읽음, 처리 못 하는 요청 등): 다른 버전으로 한 번 더 (D36)
+        e.message = `${p.model}: ${e.message}`;
+        reason = 'other';
+        continue;
+      }
       throw e;
     }
   }
-  throw mainError || (lastError?.kind === 'unavailable' ? new GeminiError('nomodel', lastError.message) : lastError);
+  const err = mainError || (lastError?.kind === 'unavailable' ? new GeminiError('nomodel', lastError.message) : lastError);
+  // '자세히 (개발용)'에 보일 내용: 마지막 오류 + 시도한 버전과 결과
+  err.message = `${lastError.message} | ${stats.tries.map((x) => `${x.model} ${x.kind || 'ok'} ${Math.round(x.ms / 1000)}s`).join(', ')} | ${stats.mb}MB`;
+  throw err;
 }
 
 function parseJson(raw) {
