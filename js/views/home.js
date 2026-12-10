@@ -6,6 +6,7 @@ import { getAll, getSetting } from '../store.js';
 import { itemDays } from '../date.js';
 import { icon } from '../icons.js';
 import { cuisineColor } from './cook.js';
+import { placeTabs, staleBox } from './places.js';
 
 function greeting(now = new Date()) {
   const hr = now.getHours();
@@ -14,7 +15,7 @@ function greeting(now = new Date()) {
   return { hello: t(`home.hello.${part}`), date: t('home.date', { m: now.getMonth() + 1, d: now.getDate(), w: days[now.getDay()] }) };
 }
 
-export async function render() {
+export async function render({ rerender } = {}) {
   const inventory = (await getAll('inventory')).filter((x) => x.status !== 'used');
   const soon = inventory
     .filter((x) => x.kind !== 'seasoning' && itemDays(x) != null && itemDays(x) <= 3)
@@ -26,6 +27,8 @@ export async function render() {
   const goCookList = () => { sessionStorage.setItem('cookOpen', 'dishes'); location.hash = '#cook'; };
 
   return h('div', { class: 'home' },
+    placeTabs(rerender),
+    staleBox(rerender),
     h('section', { class: 'hello' },
       h('p', { class: 'hello-date' }, g.date),
       h('h2', { class: 'hello-title' }, g.hello),

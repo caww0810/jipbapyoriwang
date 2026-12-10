@@ -3,6 +3,8 @@ import { h, fill, section, toast } from '../ui.js';
 import { t } from '../i18n/index.js';
 import { getSetting, setSetting } from '../store.js';
 import { DEFAULT_KITCHEN } from '../defaults.js';
+import { placeId, FIRST_PLACE } from '../store.js';
+import { blankKitchen } from '../places.js';
 
 // 양념·소스·오일은 재고 탭에서 관리한다 (D40)
 const GROUPS = ['tools', 'measures', 'avoid'];
@@ -38,7 +40,8 @@ export async function render() {
         class: 'btn ghost wide',
         onclick: async () => {
           if (!confirm(t('kitchen.resetConfirm'))) return;
-          Object.assign(kitchen, structuredClone(DEFAULT_KITCHEN), { pantry: [] }); // 양념은 재고에 그대로
+          // 첫 주방은 처음 기본값으로, 다른 주방은 도구를 비운 상태로 (D58). 양념은 재고에 그대로
+          Object.assign(kitchen, placeId() === FIRST_PLACE ? { ...structuredClone(DEFAULT_KITCHEN), pantry: [] } : blankKitchen(kitchen));
           await save(); drawMain();
         }
       }, t('kitchen.reset'))

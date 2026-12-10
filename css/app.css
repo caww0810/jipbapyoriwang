@@ -400,3 +400,22 @@ details.tips summary { color: var(--muted); font-weight: 700; font-size: .9rem; 
 .compare-title { margin: 10px 0 6px; }
 .compare-row { display: flex; gap: 8px; }
 .compare-row .btn { flex: 1; display: flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* 주방 여러 곳 (D58): 엑셀 시트 탭처럼 주방 이름이 옆으로, 마지막에 + */
+.place-bar { margin: 0 -14px 6px; }
+.place-tabs { display: flex; gap: 6px; overflow-x: auto; padding: 2px 14px 8px; scrollbar-width: none; border-bottom: 1px solid var(--line); }
+.place-tabs::-webkit-scrollbar { display: none; }
+.place-tab { font: inherit; font-weight: 700; font-size: .95rem; white-space: nowrap; min-height: 40px; padding: 0 16px;
+  border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--muted); cursor: pointer; }
+.place-tab.active { background: var(--text); border-color: var(--text); color: #fff; }
+.place-tab.plus { min-width: 44px; padding: 0 12px; font-size: 1.3rem; font-weight: 500; color: var(--accent); border-style: dashed; border-color: var(--accent); }
+.place-panel { margin: 10px 14px 4px; padding: 12px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+.place-panel .row:first-child { margin-top: 0; }
+.place-panel.warn { border-color: var(--error); }
+.place-panel.warn p { margin: 0 0 4px; }
+.place-panel .field-label { margin: 0 0 6px; }
+.btn.del-text { color: var(--error); }
+.title-place { margin-left: 8px; font-size: .8rem; font-weight: 700; color: var(--accent); background: #FCE9DA; padding: 3px 10px; border-radius: 999px; text-decoration: none; vertical-align: middle; }
+.stale-box { background: #FFF1E3; border: 1.5px solid var(--accent); border-radius: var(--radius); padding: 14px; margin: 8px 0 14px; }
+.stale-box strong { font-size: 1.05rem; }
+.stale-box p { margin: 4px 0 2px; color: var(--text); line-height: 1.5; }
