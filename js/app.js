@@ -12,6 +12,7 @@ import * as fridge from './views/fridge.js';
 import * as inventory from './views/inventory.js';
 import * as cook from './views/cook.js';
 import * as home from './views/home.js';
+import * as cooklog from './views/cooklog.js';
 import { icon } from './icons.js';
 
 // 아래 탭 5개. 앱을 열면 '홈'(시작 화면). 설정은 위쪽 톱니바퀴로 (D54)
@@ -22,7 +23,7 @@ const TABS = [
   { id: 'cook', view: () => cook.render({ rerender: show }) },
   { id: 'kitchen', view: () => kitchen.render() }
 ];
-const ROUTES = [...TABS, { id: 'settings', view: () => settings.render({ rerender: show }) }];
+const ROUTES = [...TABS, { id: 'settings', view: () => settings.render({ rerender: show }) }, { id: 'log', view: () => cooklog.render() }];
 
 function currentTab() {
   const id = location.hash.replace('#', '');
@@ -56,7 +57,7 @@ async function show() {
   // 주방이 둘 이상이면 다른 화면 제목 옆에 지금 주방 이름 (누르면 홈에서 바꾸기, D58)
   const title = document.getElementById('screen-title');
   title.replaceChildren(tab.id === 'home' ? t('app.name') : t(`tabs.${tab.id}`));
-  if (tab.id !== 'home' && tab.id !== 'settings' && placeList().length > 1) {
+  if (!['home', 'settings', 'log'].includes(tab.id) && placeList().length > 1) {
     title.append(h('a', { class: 'title-place', href: '#home' }, currentPlace().name));
   }
   document.title = t('app.name');

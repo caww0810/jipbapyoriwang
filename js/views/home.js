@@ -7,6 +7,7 @@ import { itemDays } from '../date.js';
 import { icon } from '../icons.js';
 import { cuisineColor } from './cook.js';
 import { placeTabs, staleBox } from './places.js';
+import { allLogs } from './cooklog.js';
 
 function greeting(now = new Date()) {
   const hr = now.getHours();
@@ -22,6 +23,7 @@ export async function render({ rerender } = {}) {
     .sort((a, b) => itemDays(a) - itemDays(b));
   const cache = await getSetting('cookCache', null);
   const lastDishes = (cache?.dishes || []).slice(0, 4);
+  const logs = await allLogs();
   const g = greeting();
   const dText = (x) => { const d = itemDays(x); return d < 0 ? t('inventory.past', { n: -d }) : d === 0 ? t('inventory.today') : t('inventory.dday', { n: d }); };
   const goCookList = () => { sessionStorage.setItem('cookOpen', 'dishes'); location.hash = '#cook'; };
@@ -46,7 +48,10 @@ export async function render({ rerender } = {}) {
         h('div', {}, h('div', { class: 't' }, t('home.add')), h('div', { class: 's' }, t('home.addSub')))),
       h('a', { class: 'big-tile', href: '#inventory' },
         icon('inventory', 26, 'ic'),
-        h('div', {}, h('div', { class: 't' }, t('home.stock', { n: inventory.length })), h('div', { class: 's' }, t('home.stockSub'))))
+        h('div', {}, h('div', { class: 't' }, t('home.stock', { n: inventory.length })), h('div', { class: 's' }, t('home.stockSub')))),
+      h('a', { class: 'big-tile log', href: '#log' },
+        icon('camera', 26, 'ic'),
+        h('div', {}, h('div', { class: 't' }, t('home.log')), h('div', { class: 's' }, logs.length ? t('home.logSub', { n: logs.length }) : t('home.logSubEmpty'))))
     ),
 
     soon.length ? [

@@ -12,6 +12,8 @@ import * as prompt from '../prompts/cook.js';
 import { sameKey } from '../names.js';
 import { placeId } from '../store.js';
 import { staleBox } from './places.js';
+import { logForm, logsFor, allLogs, starText } from './cooklog.js';
+import { icon } from '../icons.js';
 
 const TYPES = ['any', 'rice', 'soup', 'noodle', 'side', 'main'];
 
@@ -122,6 +124,8 @@ export async function render({ rerender } = {}) {
     }, t(`cook.type.${k}`))));
     drawTypes();
     const saved = (await getAll('recipes')).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    const logs = await allLogs();
+    const madeCount = (r) => logs.filter((x) => x.savedId === r.id || x.title === r.recipe.title).length;
     fill(root,
       staleBox(rerender || drawMain),
       h('section', { class: 'card' },
@@ -141,8 +145,9 @@ export async function render({ rerender } = {}) {
         state.dishes && state.dishes.length ? h('button', { class: 'btn ghost wide', onclick: () => drawDishes(state.dishes) }, t('cook.lastList', { at: atText(state.at) })) : null
       ),
       saved.length ? h('h2', { class: 'list-title' }, t('cook.saved', { n: saved.length })) : null,
-      saved.length ? h('div', { class: 'review-list' }, saved.map((r) => h('button', { class: 'review-row saved-recipe', onclick: () => drawRecipe(r.recipe, { savedId: r.id }) },
-        h('strong', {}, r.recipe.title), h('small', {}, t('cook.savedOn', { date: (r.date || '').slice(5).replace('-', '/') }))))) : null
+      saved.length ? h('div', { class: 'review-list' }, saved.map((r) => h('button', { class: 'review-row saved-recipe', onclick: () => drawRecipe(r.recipe, { savedId: r.id, savedDish: r.dish }) },
+        h('strong', {}, r.recipe.title), h('small', {}, t(madeCount(r) ? 'cook.savedLogged' : 'cook.savedOn', { date: (r.date || '').slice(5).replace('-', '/'), n: madeCount(r) }))))) : null,
+      logs.length ? h('a', { class: 'btn ghost wide link-btn', href: '#log' }, t('cook.logLink', { n: logs.length })) : null
     );
   };
 
@@ -228,7 +233,7 @@ export async function render({ rerender } = {}) {
     ];
   };
 
-  const drawRecipe = (r, { dish, savedId, round = 1 } = {}) => {
+  const drawRecipe = (r, { dish, savedId, savedDish, round = 1 } = {}) => {
     const request = h('textarea', { class: 'input', rows: 2, placeholder: t('cook.revisePh') });
     const revise = () => {
       const req = request.value.trim();
@@ -241,6 +246,13 @@ export async function render({ rerender } = {}) {
     const past = expiredIn(ings.map((x) => x.name));
     const isPast = (name) => expiredIn([name]).length > 0;
     const steps = Array.isArray(r.steps) ? r.steps : [];
+    // 전에 만든 적이 있으면 버튼 아래에 몇 번, 별점 몇 개였는지
+    const before = h('p', { class: 'hint done-before' });
+    logsFor(r.title || dish?.name).then((ls) => {
+      if (!ls.length) return;
+      const st = ls.find((x) => x.stars);
+      before.replaceChildren(h('a', { href: '#log' }, t('cook.doneBefore', { n: ls.length, stars: st ? starText(st.stars) : '' })));
+    }).catch(() => {});
     fill(root,
       h('section', { class: 'card recipe' },
         round > 1 ? h('p', { class: 'badge' }, t('cook.revised', { n: round })) : null,
@@ -259,6 +271,17 @@ export async function render({ rerender } = {}) {
         (r.tips || []).length ? [h('h3', {}, t('cook.tips')), h('ul', { class: 'tip-list' }, r.tips.map((x) => h('li', {}, x)))] : null,
         sourcesBlock(r, dish?.name)
       ),
+      // 내 요리 기록 (D59): 다 만들면 사진·별점·리뷰를 레시피와 함께 남긴다 (AI 안 씀)
+      h('button', { class: 'btn primary wide done-btn', onclick: () => {
+        const d = dish || savedDish;
+        fill(root, logForm({
+          title: r.title || d?.name || '', cuisine: d ? cuisineOf(d) : '', color: d ? cuisineColor(d) : '',
+          recipe: r, savedId: savedId || null,
+          onCancel: () => drawRecipe(r, { dish, savedId, savedDish, round }),
+          onSaved: (rec) => { sessionStorage.setItem('logOpen', rec.id); location.hash = '#log'; }
+        }));
+      } }, icon('camera', 22), t('cook.done')),
+      before,
       h('section', { class: 'card' },
         h('h2', {}, t('cook.reviseTitle')),
         h('p', { class: 'hint' }, t('cook.reviseHint')),
