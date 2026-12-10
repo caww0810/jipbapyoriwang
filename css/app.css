@@ -463,5 +463,11 @@ details.tips summary { color: var(--muted); font-weight: 700; font-size: .9rem; 
 .tool-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
 .tool-list .tool-mine { color: var(--muted); }
 .tool-list small { width: 100%; color: #b35c00; }
-.size-ask { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 10px; background: #fff4e6; border-radius: 10px; font-size: .92rem; }
-.size-ask .size-input { width: 72px; min-height: 36px; padding: 4px 8px; }
+.size-ask { width: 100%; margin-top: 4px; padding: 10px 12px; background: #fff4e6; border-radius: 10px; font-size: .92rem; }
+.size-ask p { margin: 0 0 8px; }
+.size-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.size-ask .size-input { width: 96px; min-height: 36px; padding: 4px 8px; }
+.size-chips { margin-top: 8px; }
+.size-chips:empty { display: none; }
+.size-video { font-size: .88rem; }
+.chip-add { border: 1.5px dashed #d9b89a; padding: 6px 12px; background: none; cursor: pointer; font: inherit; color: var(--muted); }

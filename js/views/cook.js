@@ -240,6 +240,43 @@ export async function render({ rerender } = {}) {
   };
 
   // 도구: 필요한 크기('지름 26cm 이상 프라이팬')와 내 도구. 내 도구에 크기가 없으면 한 번 묻고 이름에 붙여 기억한다 (D60, AI 안 씀)
+  // 크기 없는 도구("프라이팬")의 크기를 묻는다. 같은 종류가 여러 개일 수 있으니 크기를 여러 개 넣고,
+  // 저장하면 "프라이팬 20cm", "프라이팬 28cm"처럼 크기별 도구로 나눠 기억한다 (D61, AI 안 씀)
+  const sizeAsk = (mine) => {
+    const sizes = [];
+    const input = h('input', { class: 'input size-input', type: 'text', inputmode: 'decimal', placeholder: '24' });
+    const chips = h('div', { class: 'chips size-chips' });
+    const drawChips = () => chips.replaceChildren(...sizes.map((n) => h('span', { class: 'chip' }, h('span', { class: 'chip-label' }, `${n}cm`),
+      h('button', { class: 'chip-x', 'aria-label': `${n}cm`, onclick: () => { sizes.splice(sizes.indexOf(n), 1); drawChips(); } }, '×'))));
+    // "20 24 28"처럼 한 번에 여러 개를 적어도 된다
+    const take = () => {
+      for (const m of input.value.match(/\d+(?:\.\d+)?/g) || []) {
+        const n = Number(m);
+        if (n >= 5 && n <= 80 && !sizes.includes(n)) sizes.push(n);
+      }
+      sizes.sort((x, y) => x - y);
+      input.value = ''; drawChips();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') take(); });
+    const box = h('div', { class: 'size-ask' },
+      h('p', {}, t('cook.sizeAsk', { name: mine })),
+      h('div', { class: 'size-row' }, input, h('span', {}, 'cm'), h('button', { class: 'btn small', onclick: take }, t('cook.sizeAdd'))),
+      chips,
+      h('div', { class: 'size-row' },
+        h('button', { class: 'btn small primary', onclick: async () => {
+          take();
+          if (!sizes.length) { input.focus(); return; }
+          const named = sizes.map((n) => `${mine} ${n}cm`);
+          const tools = [];
+          for (const k of kitchen.tools || []) { if (k === mine) tools.push(...named.filter((x) => !tools.includes(x))); else if (!named.includes(k)) tools.push(k); }
+          kitchen.tools = tools;
+          await setSetting('kitchen', kitchen);
+          box.replaceChildren(h('p', {}, t('cook.sizeSaved', { list: named.join(', ') })));
+        } }, t('cook.sizeSave')),
+        h('a', { class: 'size-video', href: '#fridge' }, t('cook.sizeByVideo'))));
+    return box;
+  };
+
   const toolsBlock = (list) => {
     const tools = (Array.isArray(list) ? list : []).map(toolOf).filter((x) => x.need);
     if (!tools.length) return null;
@@ -252,20 +289,7 @@ export async function render({ rerender } = {}) {
         h('strong', {}, x.need),
         x.mine ? h('span', { class: 'tool-mine' }, t('cook.toolMine', { name: x.mine })) : null,
         x.note ? h('small', {}, x.note) : null);
-      if (askSize) {
-        const input = h('input', { class: 'input size-input', type: 'number', inputmode: 'numeric', min: 5, max: 80, placeholder: '28' });
-        const box = h('div', { class: 'size-ask' },
-          h('span', {}, t('cook.sizeAsk', { name: mine })), input, h('span', {}, 'cm'),
-          h('button', { class: 'btn small', onclick: async () => {
-            const n = Math.round(Number(input.value));
-            if (!n || n < 5 || n > 80) { input.focus(); return; }
-            const named = `${mine} ${n}cm`;
-            kitchen.tools = (kitchen.tools || []).map((k) => (k === mine ? named : k));
-            await setSetting('kitchen', kitchen);
-            box.replaceChildren(h('span', {}, t('cook.sizeSaved', { name: named })));
-          } }, t('cook.sizeSave')));
-        li.append(box);
-      }
+      if (askSize) li.append(sizeAsk(mine));
       return li;
     }))];
   };

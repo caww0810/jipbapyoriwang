@@ -1,6 +1,6 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-11';
+export const VERSION = 'cook-12';
 
 // 한 번에 추천하는 요리 수 (D48에서 2개 → D51에서 6개)
 export const COUNT = 6;
@@ -40,7 +40,8 @@ Rules:
 - Follow the person's recipe rules exactly. Always: the requested number of servings; main ingredients (meat, fish, vegetables, noodles, rice, tofu, stock/water, milk…) in g or ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
 - Seasonings (salt, sugar, pepper, soy sauce, fish sauce, oyster sauce, vinegar, oil, sesame oil, garlic paste, chili flakes, gochujang, doenjang, stock powder, MSG…) are NEVER in g or ml: people cannot weigh them while cooking. Use 큰술 (15ml) / 작은술 (5ml), halves like "1/2작은술", and for tiny amounts "약간" or "한 꼬집". Same in the steps, e.g. "간장(1큰술)", "소금(한 꼬집)". Mark them "seasoning": true.
 - Taste first: home recipes often come out flat. Every recipe must build savory depth (감칠맛) with at least one umami ingredient the person HAS (parmesan/cheese, soy sauce, fish sauce, anchovy, mushrooms, tomato or tomato paste, kelp/dashi/stock, oyster sauce, miso/doenjang, bacon or ham, MSG/연두/혼다시…) and say in that step why it is there. Brown aromatics and meat properly (don't crowd the pan). Pasta: salt the pasta water (about 1% salt), keep pasta water (100~150ml) and finish the pasta in the sauce on 강불 with pasta water so the sauce becomes glossy and clings. Always end with a step to taste and adjust (salt, acidity, sweetness, heat) before serving.
-- Cookware size: for each tool give the size it needs as a minimum for the servings, e.g. "지름 26cm 이상 프라이팬", "2L 이상 냄비". Then pick the person's own tool that is big enough; if their only fitting tool is smaller, say so and cook in batches. If the person's tool has no size in its name, still pick it but set sizeUnknown: true.
+- Cookware size: for each tool give the size it needs as a minimum for the servings. Pots, pans, woks and cocottes are sized by diameter in cm, as in Korea: "지름 26cm 이상 프라이팬", "지름 20cm 이상 냄비". Add liters only in parentheses if useful, e.g. "지름 20cm 이상 냄비 (2L 이상)"; never size them by liters alone.
+- The person often owns several pots and pans of different sizes. Look at ALL their tools of that kind and pick the one that fits best (the smallest one that is big enough; for deep-frying or boiling pasta prefer the bigger one). Put its exact registered name in "mine". If none is big enough, pick the biggest and say in note how to manage (e.g. cook in two batches). If a tool of that kind has no size in its name, set sizeUnknown: true.
 - Write everything in the response language. Return JSON only.`;
 
 export function recommend({ ctx, want, type, soonFirst, avoid = [], relaxed = false }) {
