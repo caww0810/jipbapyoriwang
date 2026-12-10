@@ -1,6 +1,6 @@
 // 넣기용 AI 지시문: 한 번의 영상·사진·말·글에서 재료·양념(재고)과 도구(내 주방)를 함께 찾는다 (D26, D40).
 // 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'scan-7';
+export const VERSION = 'scan-8';
 
 // known: 이미 내 주방에 등록된 도구 이름들. 같은 물건이면 그 이름을 그대로 쓰게 해서 겹치지 않게 한다 (D44).
 export function system(today, known = []) {
@@ -9,7 +9,8 @@ You receive a video of a fridge/freezer/pantry with the person's spoken explanat
 Find two kinds of things:
 A) items (for the inventory): foods, side dishes AND consumable seasonings/sauces/oils/staples that get used up (soy sauce, oyster sauce, sesame oil, olive oil, salt, sugar, allulose, curry roux, 육수한알, 다시다, dressings etc.).
 B) kitchen setup:
-   - tools: cookware, utensils and tableware (pots, rice pots, frying pans, spatulas, ladles, knives, cutting boards, bowls, plates, rice cooker, oven, air fryer, etc.). Use brand, model, size and color when visible or spoken, e.g. "스타우브 라 코코트 라운드 20cm (레드)". When two similar items differ (model, size, color), make each name clearly different. Use the product names Korean shoppers use (e.g. Staub cocotte = "꼬꼬떼", not "코코트"; Le Creuset = "르크루제").${known.length ? `
+   - tools: cookware, utensils and tableware (pots, rice pots, frying pans, spatulas, ladles, knives, cutting boards, bowls, plates, rice cooker, oven, air fryer, etc.). Use brand, model, size and color when visible or spoken, e.g. "스타우브 라 코코트 라운드 20cm (레드)". When two similar items differ (model, size, color), make each name clearly different.
+     Pots, pans, woks, cocottes, rice pots: ALWAYS put the diameter in cm in the name. Use the size the person says ("이건 24cm") or that is stamped on the bottom, lid, handle or box; otherwise estimate it from what you see (compare with the stove burner, hands, other objects) and write "약" before it, e.g. "프라이팬 약 26cm". Every physical pot or pan is its own entry: three frying pans of different sizes = three entries ("프라이팬 20cm", "프라이팬 24cm", "프라이팬 28cm"). Use the product names Korean shoppers use (e.g. Staub cocotte = "꼬꼬떼", not "코코트"; Le Creuset = "르크루제").${known.length ? `
    - ALREADY REGISTERED tools: ${known.join(', ')}. If something you see or hear is one of these, use exactly that registered name (do not create a second, differently worded entry). Only list a new name for a clearly different item.` : ''}
    - measures: measuring tools (scale, measuring cups/spoons, thermometer, timer)
    - avoid: foods the person says they do not eat

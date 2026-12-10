@@ -70,14 +70,32 @@ export async function render() {
       h('button', { class: 'btn small ghost', onclick: () => { editing = null; drawMain(); } }, t('capture.cancel')));
   };
 
+  // 도구를 손으로 하나 더하기 (냄비·프라이팬 크기별로, D61). 기본은 넣기 탭의 영상·사진
+  const adder = (key) => {
+    if (editing && editing.key === key && editing.item === null) {
+      const input = h('input', { class: 'input chip-input', placeholder: t('kitchen.addToolPh') });
+      const done = async () => {
+        const v = input.value.trim(); editing = null;
+        if (v && !kitchen[key].includes(v)) { kitchen[key] = [...kitchen[key], v]; await save(); }
+        drawMain();
+      };
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(); });
+      setTimeout(() => input.focus(), 0);
+      return h('div', { class: 'chip-edit' }, input,
+        h('button', { class: 'btn small primary', onclick: done }, t('kitchen.addDone')),
+        h('button', { class: 'btn small ghost', onclick: () => { editing = null; drawMain(); } }, t('capture.cancel')));
+    }
+    return h('button', { class: 'chip chip-add', onclick: () => { editing = { key, item: null }; drawMain(); } }, t('kitchen.addTool'));
+  };
+
   const listSection = (key) => section(`${t(`kitchen.${key}`)} (${kitchen[key].length})`,
-    kitchen[key].length
+    key === 'tools' || kitchen[key].length
       ? h('div', { class: 'chips' }, kitchen[key].map((item) => editing && editing.key === key && editing.item === item ? chipEditor(key, item) : h('span', { class: 'chip' },
           h('span', { class: 'chip-label', onclick: () => { editing = { key, item }; drawMain(); } }, item),
           h('button', {
             class: 'chip-x', 'aria-label': t('kitchen.remove', { item }),
             onclick: () => { kitchen[key] = kitchen[key].filter((x) => x !== item); save(t('kitchen.removed')); drawMain(); }
-          }, '×'))))
+          }, '×'))), key === 'tools' ? adder(key) : null)
       : h('p', { class: 'hint' }, t('kitchen.empty'))
   );
 

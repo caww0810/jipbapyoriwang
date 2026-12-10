@@ -194,7 +194,11 @@ export async function render() {
     const key = sameKey(g.name);
     const brand = String(g.name).trim().split(/\s+/)[0];
     const list = [...(kitchen.tools || []), ...(kitchen.measures || [])];
+    // 크기가 둘 다 적혀 있고 서로 다르면 다른 도구 (냄비·프라이팬은 크기별로 여러 개, D61)
+    const size = (n) => (/(\d+(?:\.\d+)?)\s*(cm|센티|L|리터)/i.exec(String(n)) || [])[1] || null;
+    const mySize = size(g.name);
     return list.find((x) => {
+      if (mySize && size(x) && size(x) !== mySize) return false;
       const k = sameKey(x);
       if (k.includes(key) || key.includes(k)) return true;
       const b = String(x).trim().split(/\s+/)[0];
