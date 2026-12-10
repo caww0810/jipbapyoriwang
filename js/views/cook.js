@@ -37,6 +37,12 @@ function saveCache() {
   if (names.length > MAX_RECIPES) names.slice(0, names.length - MAX_RECIPES).forEach((n) => delete state.recipes[n]);
   return setSetting(CACHE, { dishes: state.dishes, at: state.at, recipes: state.recipes, shown: state.shown });
 }
+// 레시피 규칙이 바뀌기 전(지시문 cook-10 이하)에 받은 것은 다시 받는다 (D60: 양념 큰술·감칠맛·도구 크기)
+const cachedRecipe = (name) => { const c = state.recipes[name]; return c && c.v === prompt.VERSION ? c : null; };
+// 도구 한 줄: 예전 레시피는 글자, 새 레시피는 { need, mine, sizeUnknown, note } (D60)
+const toolOf = (x) => (typeof x === 'string' ? { need: x, mine: null, sizeUnknown: false, note: '' } : { need: String(x?.need || x?.name || ''), mine: x?.mine || null, sizeUnknown: !!x?.sizeUnknown, note: x?.note || '' });
+const hasSize = (name) => /\d\s*(cm|센티|mm|L|ℓ|리터|ml|인용|호)/i.test(name);
+
 // 음식 분류 배지 (D50): 목록에 있는 말만 둘까지. 퓨전 같은 모호한 말은 버린다
 export const cuisineOf = (d) => {
   const raw = String(d.cuisine || d.category || '').split(/[·,/|\s]+/).map((x) => x.trim()).filter(Boolean);
@@ -194,7 +200,7 @@ export async function render({ rerender } = {}) {
         optionalOf(d).length ? h('span', { class: 'w swap' }, t('cook.optionalShort', { list: optionalOf(d).slice(0, 2).join(', ') })) : null,
         past.length ? h('span', { class: 'w past' }, t('cook.pastShort')) : null,
         h('span', { class: 's' }, [d.minutes ? t('cook.minutes', { n: d.minutes }) : null, d.level].filter(Boolean).join(' · '),
-          state.recipes[d.name] ? h('span', { class: 'dish-ready' }, ' · ', t('cook.readyShort')) : null));
+          cachedRecipe(d.name) ? h('span', { class: 'dish-ready' }, ' · ', t('cook.readyShort')) : null));
     })),
     !dishes.length && state.raw ? h('details', { class: 'err-detail' }, h('summary', {}, t('ai.detail')), h('p', {}, state.raw)) : null,
     dishes.length ? h('p', { class: 'hint' }, t('cook.againHint')) : null,
@@ -204,9 +210,9 @@ export async function render({ rerender } = {}) {
 
   // ③ 레시피
   // 한 번 받은 레시피는 기기에 있는 것을 바로 보여 준다(AI 안 부름)
-  const keep = (dish, r, round) => { state.recipes[dish.name] = { r, round }; saveCache(); };
+  const keep = (dish, r, round) => { state.recipes[dish.name] = { r, round, v: prompt.VERSION }; saveCache(); };
   const openRecipe = (dish) => {
-    const c = state.recipes[dish.name];
+    const c = cachedRecipe(dish.name);
     if (c) return drawRecipe(c.r, { dish, round: c.round || 1 });
     return ask(t('cook.thinkingRecipe', { name: dish.name }),
       prompt.recipe({ ctx: ctx(), dish }),
@@ -233,6 +239,37 @@ export async function render({ rerender } = {}) {
     ];
   };
 
+  // 도구: 필요한 크기('지름 26cm 이상 프라이팬')와 내 도구. 내 도구에 크기가 없으면 한 번 묻고 이름에 붙여 기억한다 (D60, AI 안 씀)
+  const toolsBlock = (list) => {
+    const tools = (Array.isArray(list) ? list : []).map(toolOf).filter((x) => x.need);
+    if (!tools.length) return null;
+    const asked = new Set();
+    return [h('h3', {}, t('cook.toolsTitle')), h('ul', { class: 'tool-list' }, tools.map((x) => {
+      const mine = x.mine && (kitchen.tools || []).find((k) => sameKey(k) === sameKey(x.mine));
+      const askSize = mine && !hasSize(mine) && !asked.has(mine);
+      if (askSize) asked.add(mine);
+      const li = h('li', {},
+        h('strong', {}, x.need),
+        x.mine ? h('span', { class: 'tool-mine' }, t('cook.toolMine', { name: x.mine })) : null,
+        x.note ? h('small', {}, x.note) : null);
+      if (askSize) {
+        const input = h('input', { class: 'input size-input', type: 'number', inputmode: 'numeric', min: 5, max: 80, placeholder: '28' });
+        const box = h('div', { class: 'size-ask' },
+          h('span', {}, t('cook.sizeAsk', { name: mine })), input, h('span', {}, 'cm'),
+          h('button', { class: 'btn small', onclick: async () => {
+            const n = Math.round(Number(input.value));
+            if (!n || n < 5 || n > 80) { input.focus(); return; }
+            const named = `${mine} ${n}cm`;
+            kitchen.tools = (kitchen.tools || []).map((k) => (k === mine ? named : k));
+            await setSetting('kitchen', kitchen);
+            box.replaceChildren(h('span', {}, t('cook.sizeSaved', { name: named })));
+          } }, t('cook.sizeSave')));
+        li.append(box);
+      }
+      return li;
+    }))];
+  };
+
   const drawRecipe = (r, { dish, savedId, savedDish, round = 1 } = {}) => {
     const request = h('textarea', { class: 'input', rows: 2, placeholder: t('cook.revisePh') });
     const revise = () => {
@@ -246,6 +283,8 @@ export async function render({ rerender } = {}) {
     const past = expiredIn(ings.map((x) => x.name));
     const isPast = (name) => expiredIn([name]).length > 0;
     const steps = Array.isArray(r.steps) ? r.steps : [];
+    const ingRow = (x) => h('li', { class: x.have === false ? 'no' : '' },
+      h('span', {}, x.name), h('span', { class: 'amt' }, x.amount || ''), x.have === false ? h('small', {}, hasRice && isRice(x.name) ? t('cook.riceTag') : t('cook.notHave')) : isPast(x.name) ? h('small', { class: 'past' }, t('cook.pastTag')) : null);
     // 전에 만든 적이 있으면 버튼 아래에 몇 번, 별점 몇 개였는지
     const before = h('p', { class: 'hint done-before' });
     logsFor(r.title || dish?.name).then((ls) => {
@@ -260,11 +299,11 @@ export async function render({ rerender } = {}) {
         h('h2', { class: 'recipe-title' }, r.title || dish?.name || ''),
         dish?.why ? h('p', { class: 'dish-why' }, dish.why) : null,
         h('p', { class: 'hint' }, [r.servings ? t('cook.servings', { n: r.servings }) : null, r.minutes ? t('cook.minutes', { n: r.minutes }) : null].filter(Boolean).join(' · ')),
-        (r.tools || []).length ? h('p', { class: 'hint' }, t('cook.tools', { list: r.tools.join(', ') })) : null,
+        toolsBlock(r.tools),
         pastWarn(past),
         h('h3', {}, t('cook.ingredients')),
-        h('ul', { class: 'ing-list' }, ings.map((x) => h('li', { class: x.have === false ? 'no' : '' },
-          h('span', {}, x.name), h('span', { class: 'amt' }, x.amount || ''), x.have === false ? h('small', {}, hasRice && isRice(x.name) ? t('cook.riceTag') : t('cook.notHave')) : isPast(x.name) ? h('small', { class: 'past' }, t('cook.pastTag')) : null))),
+        h('ul', { class: 'ing-list' }, ings.filter((x) => !x.seasoning).map(ingRow)),
+        ings.some((x) => x.seasoning) ? [h('h3', {}, t('cook.seasonings')), h('ul', { class: 'ing-list' }, ings.filter((x) => x.seasoning).map(ingRow))] : null,
         h('h3', {}, t('cook.steps')),
         h('ol', { class: 'step-list' }, steps.map((s) => h('li', {}, String(s).replace(/^\s*\d+[.)]\s*/, '')))),
         (r.substitutes || []).length ? [h('h3', {}, t('cook.substitutes')), h('ul', { class: 'tip-list' }, r.substitutes.map((x) => h('li', {}, x)))] : null,
