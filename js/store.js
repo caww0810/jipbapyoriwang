@@ -87,3 +87,12 @@ export function remove(storeName, id) {
 export function newId() {
   return (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
+
+// ── 내 요리 기록의 사진 (D59) ───────────────────────────────────
+// 기록 목록은 'ratings' 표에 두고(작은 미리보기 사진만 함께), 큰 사진은 한 장씩 따로 둔다.
+// 목록을 열 때 큰 사진까지 한꺼번에 읽지 않게 하려는 것. 표를 새로 만들지 않으려고(앱 저장소 구조를
+// 바꾸지 않아 업데이트가 안전) 설정 표에 'photo:사진id' 이름으로 넣는다.
+const photoKey = (id) => `photo:${id}`;
+export function putPhoto(id, photo) { return run('settings', 'readwrite', (s) => s.put(photo, photoKey(id))); }
+export function getPhoto(id) { return run('settings', 'readonly', (s) => s.get(photoKey(id))); }
+export function removePhoto(id) { return run('settings', 'readwrite', (s) => s.delete(photoKey(id))); }
