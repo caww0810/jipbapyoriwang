@@ -1,6 +1,6 @@
 // 요리 탭용 AI 지시문: ① 가진 재료로 요리 추천 ② 레시피 ③ 레시피 고치기 (D45).
 // 레시피 규칙(내 주방의 '레시피 규칙 메모')을 그대로 넘겨서 따르게 한다. 고칠 때마다 VERSION을 올린다.
-export const VERSION = 'cook-10';
+export const VERSION = 'cook-11';
 
 // 한 번에 추천하는 요리 수 (D48에서 2개 → D51에서 6개)
 export const COUNT = 6;
@@ -37,7 +37,10 @@ Rules:
 - Water and ice are always available: never list them as missing. Cooked rice (밥) and raw rice (쌀) are different: if 밥 itself is not in the inventory, list 밥 as missing (have:false) even when 쌀 is there; you may say in tips that it can be cooked from 쌀. Mark other things not in the inventory as "have": false / missing.
 - Frozen items (냉동 보관 중) are not expired whatever date they were bought with; include a thawing step (e.g. 냉장 해동) when using them.
 - If an ingredient's expiry has already passed (not frozen), you may still suggest it, but add a tip telling the person to check smell, color and texture first, cook it thoroughly (강불로 속까지 익히기), and throw it away if anything seems off.
-- Follow the person's recipe rules exactly. Always: the requested number of servings; solids in g, liquids in ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
+- Follow the person's recipe rules exactly. Always: the requested number of servings; main ingredients (meat, fish, vegetables, noodles, rice, tofu, stock/water, milk…) in g or ml (countable items like "양파 1/2개 (100g)"); in every step put the amount in parentheses when an ingredient appears, e.g. "물(400ml)을 붓고"; heat level as 강불 / 중불 / 약불; give substitutes for missing ingredients.
+- Seasonings (salt, sugar, pepper, soy sauce, fish sauce, oyster sauce, vinegar, oil, sesame oil, garlic paste, chili flakes, gochujang, doenjang, stock powder, MSG…) are NEVER in g or ml: people cannot weigh them while cooking. Use 큰술 (15ml) / 작은술 (5ml), halves like "1/2작은술", and for tiny amounts "약간" or "한 꼬집". Same in the steps, e.g. "간장(1큰술)", "소금(한 꼬집)". Mark them "seasoning": true.
+- Taste first: home recipes often come out flat. Every recipe must build savory depth (감칠맛) with at least one umami ingredient the person HAS (parmesan/cheese, soy sauce, fish sauce, anchovy, mushrooms, tomato or tomato paste, kelp/dashi/stock, oyster sauce, miso/doenjang, bacon or ham, MSG/연두/혼다시…) and say in that step why it is there. Brown aromatics and meat properly (don't crowd the pan). Pasta: salt the pasta water (about 1% salt), keep pasta water (100~150ml) and finish the pasta in the sauce on 강불 with pasta water so the sauce becomes glossy and clings. Always end with a step to taste and adjust (salt, acidity, sweetness, heat) before serving.
+- Cookware size: for each tool give the size it needs as a minimum for the servings, e.g. "지름 26cm 이상 프라이팬", "2L 이상 냄비". Then pick the person's own tool that is big enough; if their only fitting tool is smaller, say so and cook in batches. If the person's tool has no size in its name, still pick it but set sizeUnknown: true.
 - Write everything in the response language. Return JSON only.`;
 
 export function recommend({ ctx, want, type, soonFirst, avoid = [], relaxed = false }) {
@@ -56,11 +59,13 @@ export function recommend({ ctx, want, type, soonFirst, avoid = [], relaxed = fa
 JSON: {"dishes":[{"name":string,"cuisine":string,"type":string,"why":string (한 줄, 어떤 임박 재료를 쓰는지),"uses":[string],"missing":[string] (꼭 사야 하는 재료 이름만 짧게, 설명·괄호 없이),"swaps":[string] (예: "두반장 → 고추장+된장"),"optional":[string] (빼도 되는 재료),"minutes":number,"level":"쉬움"|"보통"|"어려움"}]}`;
 }
 
+const RECIPE_JSON = `{"title":string,"servings":number,"minutes":number,"tools":[{"need":string (필요한 크기를 '이상'으로, 예: "지름 26cm 이상 프라이팬"),"mine":string|null (가진 도구 이름 그대로, 맞는 게 없으면 null),"sizeUnknown":boolean (가진 도구 이름에 크기가 없으면 true),"note":string (작으면 "나눠서 볶기" 등, 없으면 "")}],"ingredients":[{"name":string,"amount":string (주재료는 g·ml, 양념은 큰술·작은술·약간·한 꼬집),"have":boolean,"seasoning":boolean}],"steps":[string] (각 단계에 재료 양 괄호, 불 세기, 마지막은 간 보고 맞추기),"tips":[string],"substitutes":[string] (없는 재료 대신 쓸 것)}`;
+
 export function recipe({ ctx, dish }) {
   return `${ctx}
 
 "${dish.name}" 레시피를 써 주세요.${dish.why ? ` (추천 이유: ${dish.why})` : ''}${(dish.swaps || []).length ? ` 대체: ${dish.swaps.join(', ')}.` : ''}${(dish.optional || []).length ? ` 빼도 됨: ${dish.optional.join(', ')}.` : ''} 지어내지 말고, 널리 알려진 정통 레시피(유명 요리책·요리 사이트에 실린 기본 방식)의 재료 비율과 순서를 따르세요. 인터넷 검색을 쓸 수 있으면 실제 레시피 몇 개를 찾아 비교해 공통된 방식으로 쓰세요. 대체·생략한 재료는 재료 목록에서 가진 것으로 바꿔 적고, substitutes에 무엇을 무엇으로 바꿨는지 적어 주세요.
-JSON: {"title":string,"servings":number,"minutes":number,"tools":[string] (쓸 조리 도구, 가진 것 중에서),"ingredients":[{"name":string,"amount":string,"have":boolean}],"steps":[string] (각 단계에 재료 양 괄호, 불 세기),"tips":[string],"substitutes":[string] (없는 재료 대신 쓸 것)}
+JSON: ${RECIPE_JSON}
 JSON만 답하세요(앞뒤 설명 없이).`;
 }
 
@@ -71,5 +76,7 @@ export function revise({ ctx, recipe: r, request }) {
 ${JSON.stringify(r)}
 
 고쳐 달라는 내용: ${request}
-고친 내용을 반영한 **전체 레시피**를 같은 JSON 모양으로 다시 써 주세요 (바뀐 부분만이 아니라 처음부터 끝까지).`;
+고친 내용을 반영한 **전체 레시피**를 다시 써 주세요 (바뀐 부분만이 아니라 처음부터 끝까지). 양념 계량(큰술·작은술), 감칠맛, 도구 크기 규칙도 지키세요.
+JSON: ${RECIPE_JSON}
+JSON만 답하세요(앞뒤 설명 없이).`;
 }

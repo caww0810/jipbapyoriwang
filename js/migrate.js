@@ -37,3 +37,18 @@ export async function koreanToolNames() {
   kitchen.tools = unique;
   await setSetting('kitchen', kitchen);
 }
+
+// D60: 레시피 규칙 메모의 'g·ml' 줄을 새 규칙(주재료만 g·ml, 양념은 큰술·작은술, 감칠맛, 도구 크기)으로 바꾼다.
+// 제임스님이 직접 고친 문구는 건드리지 않고, 처음 기본값 그대로인 줄만 바꾼다. 모든 주방에 적용.
+const OLD_UNIT_RULE = '고체는 g, 액체는 ml. 개수로 세는 재료는 "양파 1/2개 (100g)"처럼 함께 적기';
+export async function seasoningSpoonRule(placeIds) {
+  const newLines = DEFAULT_KITCHEN.rules.split('\n');
+  const at = newLines.findIndex((x) => x.startsWith('주재료는'));
+  const replacement = newLines.slice(at, at + 4).join('\n');
+  for (const id of placeIds) {
+    const kitchen = await getSetting('kitchen', DEFAULT_KITCHEN, id);
+    if (!kitchen.rules || !kitchen.rules.includes(OLD_UNIT_RULE)) continue;
+    kitchen.rules = kitchen.rules.replace(OLD_UNIT_RULE, replacement);
+    await setSetting('kitchen', kitchen, id);
+  }
+}

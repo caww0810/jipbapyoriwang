@@ -4,7 +4,7 @@ import { t, setLanguage } from './i18n/index.js';
 import { getSetting, requestPersistence, FIRST_PLACE } from './store.js';
 import { loadPlaces, placeList, currentPlace } from './places.js';
 import { DEFAULT_SETTINGS } from './defaults.js';
-import { movePantryToInventory, koreanToolNames } from './migrate.js';
+import { movePantryToInventory, koreanToolNames, seasoningSpoonRule } from './migrate.js';
 import * as placeholder from './views/placeholder.js';
 import * as kitchen from './views/kitchen.js';
 import * as settings from './views/settings.js';
@@ -76,6 +76,7 @@ async function start() {
     if (!p.list || p.list.some((x) => x.id === FIRST_PLACE)) { await movePantryToInventory(); await koreanToolNames(); }
   } catch (_) { /* 옮기기에 실패해도 앱은 그대로 연다 */ }
   await loadPlaces();
+  try { await seasoningSpoonRule(placeList().map((p) => p.id)); } catch (_) { /* 실패해도 앱은 연다 */ }
   window.addEventListener('hashchange', show);
   await show();
   requestPersistence();
