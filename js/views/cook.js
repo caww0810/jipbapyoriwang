@@ -10,6 +10,8 @@ import { workingPanel } from './working.js';
 import { today, itemDays } from '../date.js';
 import * as prompt from '../prompts/cook.js';
 import { sameKey } from '../names.js';
+import { placeId } from '../store.js';
+import { staleBox } from './places.js';
 
 const TYPES = ['any', 'rice', 'soup', 'noodle', 'side', 'main'];
 
@@ -20,10 +22,11 @@ const state = { type: 'any', soonFirst: true, want: '', dishes: null, at: 0, rec
 // 앱을 닫았다 열어도 남고, 같은 요리를 다시 누르면 AI를 부르지 않는다.
 const CACHE = 'cookCache';
 const MAX_RECIPES = 20;
-let loaded = false;
+let loaded = null; // 어느 주방의 추천을 불러왔는지 (주방마다 따로, D58)
 async function loadCache() {
-  if (loaded) return;
-  loaded = true;
+  if (loaded === placeId()) return;
+  loaded = placeId();
+  Object.assign(state, { dishes: null, at: 0, recipes: {}, shown: [] });
   const c = await getSetting(CACHE, null);
   if (c && Array.isArray(c.dishes)) Object.assign(state, { dishes: c.dishes, at: c.at || 0, recipes: c.recipes || {}, shown: c.shown || [] });
 }
@@ -45,7 +48,7 @@ export const cuisineColor = (d) => TINT[cuisineOf(d).split('·')[0]] || '#B9A797
 
 const atText = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 
-export async function render() {
+export async function render({ rerender } = {}) {
   const root = h('div', {});
   await loadCache();
   const inventory = (await getAll('inventory')).filter((x) => x.status !== 'used');
@@ -120,6 +123,7 @@ export async function render() {
     drawTypes();
     const saved = (await getAll('recipes')).sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
     fill(root,
+      staleBox(rerender || drawMain),
       h('section', { class: 'card' },
         h('h2', {}, t('cook.title')),
         inventory.length ? null : h('p', { class: 'status error' }, t('cook.empty')),

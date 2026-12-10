@@ -1,7 +1,8 @@
 // 앱 시작점: 언어 불러오기, 아래 탭 만들기, 화면 바꾸기, 서비스 워커 등록.
 import { h } from './ui.js';
 import { t, setLanguage } from './i18n/index.js';
-import { getSetting, requestPersistence } from './store.js';
+import { getSetting, requestPersistence, FIRST_PLACE } from './store.js';
+import { loadPlaces, placeList, currentPlace } from './places.js';
 import { DEFAULT_SETTINGS } from './defaults.js';
 import { movePantryToInventory, koreanToolNames } from './migrate.js';
 import * as placeholder from './views/placeholder.js';
@@ -15,10 +16,10 @@ import { icon } from './icons.js';
 
 // 아래 탭 5개. 앱을 열면 '홈'(시작 화면). 설정은 위쪽 톱니바퀴로 (D54)
 const TABS = [
-  { id: 'home', view: () => home.render() },
+  { id: 'home', view: () => home.render({ rerender: show }) },
   { id: 'fridge', view: () => fridge.render() },
   { id: 'inventory', view: () => inventory.render() },
-  { id: 'cook', view: () => cook.render() },
+  { id: 'cook', view: () => cook.render({ rerender: show }) },
   { id: 'kitchen', view: () => kitchen.render() }
 ];
 const ROUTES = [...TABS, { id: 'settings', view: () => settings.render({ rerender: show }) }];
@@ -52,7 +53,12 @@ async function show() {
   const tab = currentTab();
   drawTabbar(tab);
   drawTopbar(tab);
-  document.getElementById('screen-title').textContent = tab.id === 'home' ? t('app.name') : t(`tabs.${tab.id}`);
+  // 주방이 둘 이상이면 다른 화면 제목 옆에 지금 주방 이름 (누르면 홈에서 바꾸기, D58)
+  const title = document.getElementById('screen-title');
+  title.replaceChildren(tab.id === 'home' ? t('app.name') : t(`tabs.${tab.id}`));
+  if (tab.id !== 'home' && tab.id !== 'settings' && placeList().length > 1) {
+    title.append(h('a', { class: 'title-place', href: '#home' }, currentPlace().name));
+  }
   document.title = t('app.name');
   const view = document.getElementById('view');
   view.replaceChildren(await tab.view());
@@ -63,7 +69,12 @@ async function start() {
   window.__jipbapStarted = true; // index.html의 '시작 확인'이 이걸 본다
   const s = await getSetting('app', DEFAULT_SETTINGS);
   await setLanguage(s.language);
-  try { await movePantryToInventory(); await koreanToolNames(); } catch (_) { /* 옮기기에 실패해도 앱은 그대로 연다 */ }
+  try {
+    // 예전 데이터 옮기기는 첫 주방에만 해당 (첫 주방을 지웠으면 하지 않음)
+    const p = await getSetting('places', {});
+    if (!p.list || p.list.some((x) => x.id === FIRST_PLACE)) { await movePantryToInventory(); await koreanToolNames(); }
+  } catch (_) { /* 옮기기에 실패해도 앱은 그대로 연다 */ }
+  await loadPlaces();
   window.addEventListener('hashchange', show);
   await show();
   requestPersistence();

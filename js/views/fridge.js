@@ -11,6 +11,7 @@ import { APP_VERSION } from '../version.js';
 import { today } from '../date.js';
 import * as prompt from '../prompts/scan.js';
 import { sameKey } from '../names.js';
+import { clearStale } from '../places.js';
 
 const STORAGES = ['fridge', 'freezer', 'room'];
 // 내 주방에는 닳지 않는 것만 (D40). 양념·소스·오일은 재료처럼 재고로.
@@ -375,6 +376,7 @@ export async function render() {
     }
     if (gearCount) await setSetting('kitchen', kitchen);
     await clearPending();
+    clearStale(); // 새로 찍었으니 '오랜만' 안내는 그만 (D58)
     toast(t('fridge.saved2', { foods: saved.length, gear: gearCount }));
     location.hash = saved.length ? '#inventory' : '#kitchen';
   };
